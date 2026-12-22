@@ -70,8 +70,8 @@ def build(con) -> list[dict]:
     add("ride_hours_2026", "EVALUATE ROW ( \"v\", CALCULATE ( [Ride Hours], 'Date'[Year] = 2026 ) )",
         one(con, "SELECT sum(duration_sec) / 3600.0 FROM trips WHERE year(start_date) = 2026"), 1e-9)
     add("avg_distance_2026", "EVALUATE ROW ( \"v\", CALCULATE ( [Avg Distance (km)], 'Date'[Year] = 2026 ) )",
-        one(con, "SELECT avg(distance_km) FROM trips WHERE year(start_date) = 2026"), 1e-6,
-        note="Distances are rounded to 3 decimals in both pipelines; a tiny difference can come from floating point.")
+        one(con, "SELECT avg(distance_km) FROM trips WHERE year(start_date) = 2026"), 5e-5,
+        note="AVERAGE of a fixed decimal column returns four decimals, so the answers agree to 0.00005.")
     # 5. Comparable prior year: 2026 (Jan-Nov) against Jan-Nov 2025
     cur = one(con, "SELECT count(*) FROM trips WHERE year(start_date) = 2026")
     prev = one(con, "SELECT count(*) FROM trips WHERE start_date BETWEEN DATE '2025-01-01' AND DATE '2025-11-30'")
@@ -81,6 +81,10 @@ def build(con) -> list[dict]:
     add("calc_group_yoy_pct_2026",
         "EVALUATE ROW ( \"v\", CALCULATE ( [Trips], 'Date'[Year] = 2026, 'Time Comparison'[Comparison] = \"YoY %\" ) )",
         (cur - prev) / prev, 1e-9, note="Same answer through the calculation group.")
+    note = "No date filter: only days with a day one year earlier are compared, so the answer is the 2026 one."
+    add("trips_yoy_all_dates", 'EVALUATE ROW ( "v", [Trips YoY %] )', (cur - prev) / prev, 1e-9, note=note)
+    add("calc_group_yoy_pct_all_dates", 'EVALUATE ROW ( "v", CALCULATE ( [Trips], \'Time Comparison\'[Comparison] = "YoY %" ) )',
+        (cur - prev) / prev, 1e-9, note=note)
     # 6. Same weekday last year
     add("same_weekday_ly_2026_07_04",
         "EVALUATE ROW ( \"v\", CALCULATE ( [Trips Same Weekday LY], 'Date'[Date] = DATE ( 2026, 7, 4 ) ) )",

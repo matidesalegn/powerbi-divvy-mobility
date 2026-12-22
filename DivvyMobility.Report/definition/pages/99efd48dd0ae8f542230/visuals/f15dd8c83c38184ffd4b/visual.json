@@ -20,15 +20,31 @@
                 "Column": {
                   "Expression": {
                     "SourceRef": {
+                      "Entity": "Trip Profile"
+                    }
+                  },
+                  "Property": "Rider Type"
+                }
+              },
+              "queryRef": "Trip Profile.Rider Type",
+              "nativeQueryRef": "Rider Type",
+              "active": true
+            }
+          ],
+          "fieldParameters": [
+            {
+              "parameterExpr": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
                       "Entity": "Breakdown"
                     }
                   },
                   "Property": "Breakdown"
                 }
               },
-              "queryRef": "Breakdown.Breakdown",
-              "nativeQueryRef": "Breakdown",
-              "active": true
+              "index": 0,
+              "length": 1
             }
           ]
         },

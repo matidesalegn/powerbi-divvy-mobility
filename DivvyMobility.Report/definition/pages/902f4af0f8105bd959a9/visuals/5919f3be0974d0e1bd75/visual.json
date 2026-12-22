@@ -242,12 +242,17 @@
                               "Literal": {
                                 "Value": "'#C2410C'"
                               }
+                            },
+                            "value": {
+                              "Literal": {
+                                "Value": "-1000D"
+                              }
                             }
                           },
                           "mid": {
                             "color": {
                               "Literal": {
-                                "Value": "'#D7DEE8'"
+                                "Value": "'#B4C1D3'"
                               }
                             },
                             "value": {
@@ -260,6 +265,11 @@
                             "color": {
                               "Literal": {
                                 "Value": "'#0E8A5F'"
+                              }
+                            },
+                            "value": {
+                              "Literal": {
+                                "Value": "1000D"
                               }
                             }
                           },
@@ -295,7 +305,7 @@
             "bubbleSize": {
               "expr": {
                 "Literal": {
-                  "Value": "-10L"
+                  "Value": "-30L"
                 }
               }
             }

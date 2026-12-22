@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
   "name": "b4fec3da1b393e29097a",
   "position": {
-    "x": 36,
+    "x": 28,
     "y": 164,
     "z": 1500,
     "height": 256,
-    "width": 720,
+    "width": 736,
     "tabOrder": 1500
   },
   "visual": {
@@ -61,11 +61,11 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "Trips"
+                  "Property": "Trips (thousands)"
                 }
               },
-              "queryRef": "_Measures.Trips",
-              "nativeQueryRef": "Trips"
+              "queryRef": "_Measures.Trips (thousands)",
+              "nativeQueryRef": "Trips (thousands)"
             }
           ]
         }
@@ -78,7 +78,7 @@
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "8D"
+                  "Value": "7D"
                 }
               }
             },
@@ -120,7 +120,7 @@
                               "Entity": "_Measures"
                             }
                           },
-                          "Property": "Trips"
+                          "Property": "Trips (thousands)"
                         }
                       },
                       "FillRule": {
@@ -165,7 +165,7 @@
                               "Entity": "_Measures"
                             }
                           },
-                          "Property": "Trips"
+                          "Property": "Trips (thousands)"
                         }
                       },
                       "FillRule": {
@@ -207,7 +207,7 @@
                 }
               }
             ],
-            "metadata": "_Measures.Trips"
+            "metadata": "_Measures.Trips (thousands)"
           }
         }
       ],
@@ -301,7 +301,7 @@
             "rowPadding": {
               "expr": {
                 "Literal": {
-                  "Value": "2D"
+                  "Value": "5D"
                 }
               }
             },

@@ -18,6 +18,7 @@ import json
 import math
 import os
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -34,8 +35,15 @@ def execute(dataset: str, token: str, dax: str, user: str | None) -> list[list]:
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=300) as resp:
-        payload = json.load(resp)
+    try:
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            payload = json.load(resp)
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP {e.code} {e.read().decode()[:700]}") from None
+    # A query can also fail inside a 200 response
+    error = payload.get("error") or payload["results"][0].get("error")
+    if error:
+        raise RuntimeError(json.dumps(error)[:700])
     rows = payload["results"][0]["tables"][0]["rows"]
     return [list(r.values()) for r in rows]
 
@@ -69,10 +77,10 @@ def main() -> int:
     tests = json.loads(args.tests.read_text())["tests"]
     saved = json.loads(args.results.read_text()) if args.results else None
     token = os.environ.get("PBI_ACCESS_TOKEN")
+    if args.skip_rls:
+        tests = [t for t in tests if not t.get("impersonatedUserName")]
     failures = 0
     for t in tests:
-        if args.skip_rls and t.get("impersonatedUserName"):
-            continue
         try:
             rows = saved[t["name"]] if saved is not None else execute(args.dataset, token, t["dax"], t.get("impersonatedUserName"))
             problem = compare(t, rows)

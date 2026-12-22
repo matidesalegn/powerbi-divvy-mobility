@@ -2,11 +2,11 @@
   "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.4.0/schema.json",
   "name": "95ecc486afb37b538bee",
   "position": {
-    "x": 520,
-    "y": 124,
+    "x": 509,
+    "y": 122,
     "z": 2000,
-    "height": 150,
-    "width": 240,
+    "height": 156,
+    "width": 264,
     "tabOrder": 2000
   },
   "visual": {
@@ -23,10 +23,10 @@
                       "Entity": "_Measures"
                     }
                   },
-                  "Property": "KPI Median Duration"
+                  "Property": "KPI Avg Duration"
                 }
               },
-              "queryRef": "_Measures.KPI Median Duration",
+              "queryRef": "_Measures.KPI Avg Duration",
               "nativeQueryRef": " ",
               "displayName": " "
             }
@@ -41,14 +41,14 @@
             "imageHeight": {
               "expr": {
                 "Literal": {
-                  "Value": "132D"
+                  "Value": "118D"
                 }
               }
             },
             "imageWidth": {
               "expr": {
                 "Literal": {
-                  "Value": "240D"
+                  "Value": "236D"
                 }
               }
             },

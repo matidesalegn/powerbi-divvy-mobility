@@ -122,7 +122,7 @@ table Trips
 	refreshPolicy
 		policyType: basic
 		rollingWindowGranularity: month
-		rollingWindowPeriods: 24
+		rollingWindowPeriods: 23
 		incrementalGranularity: month
 		incrementalPeriods: 2
 		sourceExpression =

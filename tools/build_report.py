@@ -33,6 +33,8 @@ BLUE, TEAL, AMBER, ROSE, VIOLET = "#1F6FEB", "#0EA5A4", "#F59E0B", "#E11D48", "#
 GREEN, ORANGE = "#0E8A5F", "#C2410C"
 INK, MUTED, PAGE, PANEL, LINE = "#0B1F33", "#5B6B82", "#F3F5F9", "#FFFFFF", "#E3E8EF"
 FONT = "Segoe UI"
+# With fallbacks, so the numbers do not turn into a serif font on Linux and Mac
+SEMIBOLD = "'Segoe UI Semibold', wf_segoe-ui_semibold, helvetica, arial, sans-serif"
 
 
 # ---------------------------------------------------------------- JSON helpers
@@ -158,14 +160,24 @@ def line_chart(category, ys, series=None, colors=None, legend=True) -> dict:
             "visualContainerObjects": container_off(), "drillFilterOtherVisuals": True}
 
 
-def column_chart(category, ys, series=None, colors=None, kind="clusteredColumnChart", sort_by=None, desc=True, labels=False) -> dict:
+def column_chart(category, ys, series=None, colors=None, kind="clusteredColumnChart", sort_by=None, desc=True, labels=False,
+                 parameter=None, parent=None) -> dict:
+    """parameter: a field parameter that swaps the category. parent: an outer axis level, such as the year over months."""
     qs = {"Category": {"projections": [proj(category, active=True)]}, "Y": {"projections": [proj(y, d) for y, d in ys]}}
     if series:
         qs["Series"] = {"projections": [proj(series)]}
+    if parameter:
+        qs["Category"]["fieldParameters"] = [{"parameterExpr": parameter, "index": 0, "length": 1}]
+    if parent:
+        qs["Category"]["projections"].insert(0, proj(parent, active=True))
     query = {"queryState": qs}
     if sort_by:
         query["sortDefinition"] = {"sort": [{"field": sort_by, "direction": "Descending" if desc else "Ascending"}], "isDefaultSort": True}
+    elif parent:
+        query["sortDefinition"] = {"sort": [{"field": f, "direction": "Ascending"} for f in (parent, category)], "isDefaultSort": False}
     obj = axis_style({})
+    if parent:
+        obj["categoryAxis"][0]["properties"]["concatenateLabels"] = lit("false")
     obj["legend"] = [{"properties": {"show": lit("true" if (series or len(ys) > 1) else "false"), "position": lit(s("TopRight")), "fontSize": lit("9D"), "labelColor": color(MUTED)}}]
     if colors and not series:
         obj["dataPoint"] = [{"properties": {"fill": color(c)}, "selector": {"metadata": qref(y)}} for (y, _), c in zip(ys, colors)]
@@ -183,7 +195,7 @@ def svg_card(measure: str) -> dict:
         "visualType": "tableEx",
         "query": {"queryState": {"Values": {"projections": [proj(meas(measure), " ")]}}},
         "objects": {
-            "grid": [{"properties": {"imageHeight": lit("132D"), "imageWidth": lit("240D"), "gridVertical": lit("false"),
+            "grid": [{"properties": {"imageHeight": lit("118D"), "imageWidth": lit("236D"), "gridVertical": lit("false"),
                                      "gridHorizontal": lit("false"), "outlineColor": color(PAGE), "rowPadding": lit("0D")}}],
             "columnHeaders": [{"properties": {"fontColor": color(PAGE), "backColor": color(PAGE), "fontSize": lit("6D"),
                                               "outline": lit(s("None"))}}],
@@ -199,7 +211,7 @@ def text_card(measure: str, size: int = 11, fg: str = INK, align: str = "left", 
         "visualType": "card",
         "query": {"queryState": {"Values": {"projections": [proj(meas(measure))]}}},
         "objects": {
-            "labels": [{"properties": {"fontSize": lit(f"{size}D"), "color": color(fg), "fontFamily": lit(s("Segoe UI Semibold" if bold else FONT))}}],
+            "labels": [{"properties": {"fontSize": lit(f"{size}D"), "color": color(fg), "fontFamily": lit(s(SEMIBOLD if bold else FONT))}}],
             "categoryLabels": [{"properties": {"show": lit("false")}}],
             "wordWrap": [{"properties": {"show": lit("true")}}],
         },
@@ -208,15 +220,16 @@ def text_card(measure: str, size: int = 11, fg: str = INK, align: str = "left", 
     }
 
 
-def value_card(measure: str, label: str, fg: str = INK) -> dict:
-    v = text_card(measure, 22, fg, bold=True)
+def value_card(measure: str, label: str, fg: str = INK, size: int = 22) -> dict:
+    v = text_card(measure, size, fg, bold=True)
     v["objects"]["categoryLabels"] = [{"properties": {"show": lit("true"), "fontSize": lit("9D"), "color": color(MUTED)}}]
     v["query"]["queryState"]["Values"]["projections"][0]["displayName"] = label
     return v
 
 
-def slicer(field: dict, mode: str = "Dropdown", title: str = "") -> dict:
-    return {
+def slicer(field: dict, mode: str = "Dropdown", title: str = "", single: tuple[dict, str] | None = None) -> dict:
+    """single = (column, value): one choice at a time, starting on that value."""
+    v = {
         "visualType": "slicer",
         "query": {"queryState": {"Values": {"projections": [proj(field, active=True)]}}},
         "objects": {
@@ -227,19 +240,24 @@ def slicer(field: dict, mode: str = "Dropdown", title: str = "") -> dict:
         "visualContainerObjects": container_off(),
         "drillFilterOtherVisuals": True,
     }
+    if single:
+        field_, value = single
+        v["objects"]["selection"] = [{"properties": {"strictSingleSelect": lit("true"), "selectAllCheckboxEnabled": lit("false")}}]
+        v["objects"]["general"] = [{"properties": {"filter": {"filter": categorical_filter(field_, [value], "initial")["filter"]}}}]
+    return v
 
 
-def table(columns: list[tuple[dict, str]], sort_by: dict | None = None, image_height: int = 20) -> dict:
+def table(columns: list[tuple[dict, str]], sort_by: dict | None = None, desc: bool = True, image_height: int = 20) -> dict:
     query = {"queryState": {"Values": {"projections": [proj(f, d) for f, d in columns]}}}
     if sort_by:
-        query["sortDefinition"] = {"sort": [{"field": sort_by, "direction": "Descending"}], "isDefaultSort": True}
+        query["sortDefinition"] = {"sort": [{"field": sort_by, "direction": "Descending" if desc else "Ascending"}], "isDefaultSort": False}
     return {
         "visualType": "tableEx",
         "query": query,
         "objects": {
-            "grid": [{"properties": {"imageHeight": lit(f"{image_height}D"), "imageWidth": lit("200D"), "gridVertical": lit("false"),
+            "grid": [{"properties": {"imageHeight": lit(f"{image_height}D"), "imageWidth": lit("140D"), "gridVertical": lit("false"),
                                      "gridHorizontalColor": color("#EEF2F7"), "rowPadding": lit("3D"), "outlineColor": color(LINE)}}],
-            "columnHeaders": [{"properties": {"fontColor": color(MUTED), "backColor": color(PANEL), "fontSize": lit("9D"), "fontFamily": lit(s("Segoe UI Semibold"))}}],
+            "columnHeaders": [{"properties": {"fontColor": color(MUTED), "backColor": color(PANEL), "fontSize": lit("9D"), "fontFamily": lit(s(SEMIBOLD))}}],
             "values": [{"properties": {"fontColor": color(INK), "fontSize": lit("10D"), "backColorPrimary": color(PANEL), "backColorSecondary": color("#FAFBFD")}}],
             "total": [{"properties": {"totals": lit("false")}}],
         },
@@ -278,13 +296,13 @@ def heatmap(rows: dict, columns: dict, value: dict) -> dict:
         }},
         "objects": {
             "values": [
-                {"properties": {"fontSize": lit("8D"), "backColorPrimary": color(PANEL), "backColorSecondary": color(PANEL)}},
+                {"properties": {"fontSize": lit("7D"), "backColorPrimary": color(PANEL), "backColorSecondary": color(PANEL)}},
                 {"properties": {"backColor": {"solid": {"color": {"expr": gradient}}}, "fontColor": {"solid": {"color": {"expr": font}}}},
                  "selector": {"data": [{"dataViewWildcard": {"matchingOption": 1}}], "metadata": qref(value)}},
             ],
             "columnHeaders": [{"properties": {"fontColor": color(MUTED), "fontSize": lit("8D"), "backColor": color(PANEL)}}],
             "rowHeaders": [{"properties": {"fontColor": color(MUTED), "fontSize": lit("9D"), "backColor": color(PANEL)}}],
-            "grid": [{"properties": {"gridVertical": lit("false"), "gridHorizontal": lit("false"), "rowPadding": lit("2D"), "outlineColor": color(PANEL)}}],
+            "grid": [{"properties": {"gridVertical": lit("false"), "gridHorizontal": lit("false"), "rowPadding": lit("5D"), "outlineColor": color(PANEL)}}],
             "subTotals": [{"properties": {"rowSubtotals": lit("false"), "columnSubtotals": lit("false")}}],
         },
         "visualContainerObjects": container_off(),
@@ -293,7 +311,7 @@ def heatmap(rows: dict, columns: dict, value: dict) -> dict:
 
 
 def scatter(details: dict, x: dict, y: dict, size: dict | None = None, series: dict | None = None, fill: str = BLUE,
-            gradient_by: dict | None = None) -> dict:
+            gradient_by: dict | None = None, bubble: int = -30) -> dict:
     qs = {"Category": {"projections": [proj(details, active=True)]}, "X": {"projections": [proj(x)]}, "Y": {"projections": [proj(y)]}}
     if size:
         qs["Size"] = {"projections": [proj(size)]}
@@ -304,18 +322,28 @@ def scatter(details: dict, x: dict, y: dict, size: dict | None = None, series: d
     if gradient_by is not None:
         obj["dataPoint"] = [{
             "properties": {"fill": {"solid": {"color": {"expr": {"FillRule": {"Input": gradient_by, "FillRule": {"linearGradient3": {
-                "min": {"color": {"Literal": {"Value": s(ORANGE)}}},
-                "mid": {"color": {"Literal": {"Value": s("#D7DEE8")}}, "value": {"Literal": {"Value": "0D"}}},
-                "max": {"color": {"Literal": {"Value": s(GREEN)}}},
+                "min": {"color": {"Literal": {"Value": s(ORANGE)}}, "value": {"Literal": {"Value": "-1000D"}}},
+                "mid": {"color": {"Literal": {"Value": s("#B4C1D3")}}, "value": {"Literal": {"Value": "0D"}}},
+                "max": {"color": {"Literal": {"Value": s(GREEN)}}, "value": {"Literal": {"Value": "1000D"}}},
                 "nullColoringStrategy": {"strategy": {"Literal": {"Value": s("asZero")}}},
             }}}}}}}},
             "selector": {"data": [{"dataViewWildcard": {"matchingOption": 1}}]},
         }]
     elif not series:
         obj["dataPoint"] = [{"properties": {"fill": color(fill)}}]
-    obj["bubbles"] = [{"properties": {"bubbleSize": lit("-10L")}}]
+    obj["bubbles"] = [{"properties": {"bubbleSize": lit(f"{bubble}L")}}]
     return {"visualType": "scatterChart", "query": {"queryState": qs}, "objects": obj,
             "visualContainerObjects": container_off(), "drillFilterOtherVisuals": True}
+
+
+def named_colors(visual: dict, series: dict, colors: dict[str, str]) -> dict:
+    """Give each series value its own colour, the same on every page."""
+    visual["objects"]["dataPoint"] = [
+        {"properties": {"fill": color(c)},
+         "selector": {"data": [{"scopeId": {"Comparison": {"ComparisonKind": 0, "Left": series, "Right": {"Literal": {"Value": s(value)}}}}}]}}
+        for value, c in colors.items()
+    ]
+    return visual
 
 
 def textbox(runs: list[tuple[str, dict]]) -> dict:
@@ -335,20 +363,23 @@ def build_pages() -> list[Page]:
     p = Page("overview", "Overview", "Trips, riders and the year so far")
     p.add("data-as-of", 820, 14, 440, 22, text_card("Data As Of", 9, "#BFD3EA", "right"))
     p.add("selection", 820, 34, 440, 22, text_card("Selection Label", 9, "#FFFFFF", "right"))
-    p.add("s-date", 24, 72, 300, 44, slicer(D("Date"), "Between"))
-    p.add("s-rider", 336, 72, 200, 44, slicer(col("Trip Profile", "Rider Type"), "Dropdown", "Rider type"))
-    p.add("s-bike", 548, 72, 200, 44, slicer(col("Trip Profile", "Bike Type"), "Dropdown", "Bike type"))
-    p.add("s-area", 760, 72, 250, 44, slicer(col("Areas", "Area"), "Dropdown", "Start area"))
-    p.add("s-breakdown", 1022, 72, 234, 44, slicer(col("Breakdown", "Breakdown"), "Dropdown", "Split charts by"))
-    for i, k in enumerate(["KPI Trips", "KPI Ride Hours", "KPI Median Duration", "KPI Member Share", "KPI E-bike Share"]):
-        p.add(f"kpi-{i}", 24 + i * 248, 124, 240, 150, svg_card(k))
+    p.add("s-date", 24, 64, 300, 58, slicer(D("Date"), "Between"))
+    p.add("s-rider", 336, 64, 200, 58, slicer(col("Trip Profile", "Rider Type"), "Dropdown", "Rider type"))
+    p.add("s-bike", 548, 64, 200, 58, slicer(col("Trip Profile", "Bike Type"), "Dropdown", "Bike type"))
+    p.add("s-area", 760, 64, 250, 58, slicer(col("Areas", "Area"), "Dropdown", "Start area"))
+    p.add("s-breakdown", 1022, 64, 234, 58, slicer(col("Breakdown", "Breakdown"), "Dropdown", "Split charts by",
+          single=(col("Breakdown", "Breakdown Fields"), "'Trip Profile'[Rider Type]")))
+    for i, k in enumerate(["KPI Trips", "KPI Ride Hours", "KPI Avg Duration", "KPI Member Share", "KPI E-bike Share"]):
+        p.add(f"kpi-{i}", 13 + i * 248, 122, 264, 156, svg_card(k))
     p.panel(24, 282, 812, 236, "Daily trips", "Each day, with the 7-day average")
     p.add("daily", 36, 318, 788, 192, line_chart(D("Date"), [(meas("Trips"), "Trips"), (meas("Trips 7-Day Avg"), "7-day average")], colors=["#BCD3F7", BLUE]))
     p.panel(848, 282, 408, 236, "Trips by category", "Choose the split in the top-right box")
-    p.add("by-breakdown", 860, 318, 384, 192, column_chart(col("Breakdown", "Breakdown"), [(meas("Trips"), "Trips")], kind="clusteredBarChart", colors=[BLUE], sort_by=meas("Trips"), labels=True))
+    p.add("by-breakdown", 860, 318, 384, 192, column_chart(col("Trip Profile", "Rider Type"), [(meas("Trips"), "Trips")], kind="clusteredBarChart", colors=[BLUE],
+                                                               sort_by=meas("Trips"), labels=True, parameter=col("Breakdown", "Breakdown")))
     p.panel(24, 530, 812, 170, "Trips by month, this year against last year", "Prior year from the Time Comparison calculation group")
     p.add("monthly", 36, 566, 788, 128,
-          column_chart(D("Year Month"), [(meas("Trips"), "Trips")], series=col("Time Comparison", "Comparison"), colors=[BLUE]),
+          named_colors(column_chart(D("Month"), [(meas("Trips"), "Trips")], series=col("Time Comparison", "Comparison"), parent=D("Year")),
+                       col("Time Comparison", "Comparison"), {"Actual": BLUE, "Prior Year": AMBER}),
           filters=[categorical_filter(col("Time Comparison", "Comparison"), ["Actual", "Prior Year"], "f-comparison")])
     p.panel(848, 530, 408, 170, "In one sentence", "Written by a DAX measure from the current selection")
     p.add("insight", 860, 566, 384, 128, text_card("Overview Insight", 12, INK))
@@ -357,15 +388,17 @@ def build_pages() -> list[Page]:
     # 2. When people ride -------------------------------------------------
     p = Page("when", "When people ride", "Hour of day, day of week and the weather")
     p.add("data-as-of", 820, 14, 440, 22, text_card("Data As Of", 9, "#BFD3EA", "right"))
-    p.add("s-date", 24, 72, 300, 44, slicer(D("Date"), "Between"))
-    p.add("s-rider", 336, 72, 200, 44, slicer(col("Trip Profile", "Rider Type"), "Dropdown", "Rider type"))
-    p.add("s-area", 548, 72, 250, 44, slicer(col("Areas", "Area"), "Dropdown", "Start area"))
+    p.add("s-date", 24, 64, 300, 58, slicer(D("Date"), "Between"))
+    p.add("s-rider", 336, 64, 200, 58, slicer(col("Trip Profile", "Rider Type"), "Dropdown", "Rider type"))
+    p.add("s-area", 548, 64, 250, 58, slicer(col("Areas", "Area"), "Dropdown", "Start area"))
     p.panel(24, 128, 744, 300, "Trips by weekday and hour", "Darker cells are busier")
-    p.add("heatmap", 36, 164, 720, 256, heatmap(D("Day of Week"), col("Time", "Hour"), meas("Trips")))
+    p.add("heatmap", 28, 164, 736, 256, heatmap(D("Day of Week"), col("Time", "Hour"), meas("Trips (thousands)")))
     p.panel(780, 128, 476, 300, "The daily rhythm of members and casual riders", "Trips by hour of the day")
-    p.add("hourly", 792, 164, 452, 256, line_chart(col("Time", "Hour"), [(meas("Trips"), "Trips")], series=col("Trip Profile", "Rider Type")))
+    p.add("hourly", 792, 164, 452, 256, named_colors(line_chart(col("Time", "Hour"), [(meas("Trips"), "Trips")], series=col("Trip Profile", "Rider Type")),
+                                                          col("Trip Profile", "Rider Type"), {"Member": BLUE, "Casual": AMBER}))
     p.panel(24, 440, 620, 260, "Warm days bring riders out", "One dot per day: daily high at O'Hare against trips")
-    p.add("weather-scatter", 36, 476, 596, 216, scatter(D("Date"), meas("Avg Max Temp (°C)"), meas("Trips"), series=D("Season")))
+    p.add("weather-scatter", 36, 476, 596, 216, named_colors(scatter(D("Date"), meas("Avg Max Temp (°C)"), meas("Trips"), series=D("Season"), bubble=-18),
+                                                                    D("Season"), {"Winter": BLUE, "Spring": TEAL, "Summer": AMBER, "Autumn": ORANGE}))
     p.panel(656, 440, 600, 260, "Rain and temperature", "Average trips per day by weather, across two fact tables")
     p.add("wet-effect", 668, 478, 180, 70, value_card("Wet Day Effect %", "Wet day vs dry day", ORANGE))
     p.add("corr", 668, 552, 180, 70, value_card("Temp-Trips Correlation", "Temperature correlation", BLUE))
@@ -376,21 +409,21 @@ def build_pages() -> list[Page]:
     # 3. Stations and flow ---------------------------------------------------
     p = Page("stations", "Stations and flow", "Where trips start and end, and where bikes pile up")
     p.add("data-as-of", 820, 14, 440, 22, text_card("Data As Of", 9, "#BFD3EA", "right"))
-    p.add("s-date", 24, 72, 300, 44, slicer(D("Date"), "Between"))
-    p.add("s-rider", 336, 72, 200, 44, slicer(col("Trip Profile", "Rider Type"), "Dropdown", "Rider type"))
-    p.add("s-area", 548, 72, 250, 44, slicer(col("Areas", "Area"), "Dropdown", "Start area"))
-    p.add("c-active", 820, 72, 140, 50, value_card("Active Stations", "Active stations"))
-    p.add("c-per-day", 968, 72, 140, 50, value_card("Trips per Active Station Day", "Trips per station-day"))
-    p.add("c-top10", 1116, 72, 140, 50, value_card("Top 10 Station Share %", "Top 10 stations' share"))
+    p.add("s-date", 24, 64, 300, 58, slicer(D("Date"), "Between"))
+    p.add("s-rider", 336, 64, 200, 58, slicer(col("Trip Profile", "Rider Type"), "Dropdown", "Rider type"))
+    p.add("s-area", 548, 64, 250, 58, slicer(col("Areas", "Area"), "Dropdown", "Start area"))
+    p.add("c-active", 820, 62, 140, 62, value_card("Active Stations", "Active stations", size=16))
+    p.add("c-per-day", 968, 62, 140, 62, value_card("Trips per Active Station Day", "Trips per station-day", size=16))
+    p.add("c-top10", 1116, 62, 140, 62, value_card("Top 10 Station Share %", "Top 10 stations' share", size=16))
     p.panel(24, 128, 380, 572, "Station map", "Size: departures. Colour: net flow (green gains bikes, orange loses)")
     docked = categorical_filter(col("Stations", "Station Type"), ["Docking station"], "f-docked")
     p.add("map", 36, 164, 356, 528, scatter(col("Stations", "Station Label"), meas("Station Longitude"), meas("Station Latitude"),
                                              size=meas("Departures"), gradient_by=meas("Net Flow")), filters=[docked])
     p.panel(416, 128, 840, 360, "Busiest docking stations", "Departures, arrivals and net flow. Arrivals use the inactive end-station relationship")
     p.add("stations-table", 428, 164, 816, 316, table([
-        (meas("Station Rank"), "#"), (col("Stations", "Station Label"), "Station"), (col("Stations", "Station Area"), "Area"),
+        (meas("Station Rank"), "#"), (col("Stations", "Station Label"), "Station"),
         (meas("Bar Departures"), "Departures"), (meas("Arrivals"), "Arrivals"), (meas("Bar Net Flow"), "Net flow"), (meas("Imbalance %"), "Imbalance"),
-    ], sort_by=meas("Departures")), filters=[categorical_filter(col("Stations", "Station Type"), ["Docking station"], "f-docked-2")])
+    ], sort_by=meas("Station Rank"), desc=False), filters=[categorical_filter(col("Stations", "Station Type"), ["Docking station"], "f-docked-2")])
     p.panel(416, 500, 840, 200, "Trips starting and ending in each area", "End area reached with TREATAS, because the area table carries row-level security")
     p.add("areas", 428, 536, 816, 156, column_chart(col("Areas", "Area"), [(meas("Trips"), "Starting here"), (meas("Trips Ending in Area"), "Ending here")],
                                                      colors=[BLUE, AMBER], sort_by=meas("Trips")))

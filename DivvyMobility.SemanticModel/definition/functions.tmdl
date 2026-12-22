@@ -75,7 +75,7 @@ function 'Svg.SparkPoints' =
 /// @param {string} valueText - Formatted value
 /// @param {numeric} change - Change against the comparison period as a ratio, or blank
 /// @param {string} changeLabel - Words after the change, for example "vs last year"
-/// @param {string} sparkPoints - Output of Svg.SparkPoints for a 210 x 34 box
+/// @param {string} sparkPoints - Output of Svg.SparkPoints for a 206 x 28 box
 /// @param {string} accent - Hex colour of the sparkline, for example "#1F6FEB"
 /// @returns {string} data:image/svg+xml URI
 function 'Svg.KpiCard' =
@@ -83,53 +83,53 @@ function 'Svg.KpiCard' =
 			VAR ChangeColor = IF ( ISBLANK ( change ), "#7A869A", IF ( change >= 0, "#0E8A5F", "#C2410C" ) )
 			VAR ChangeText = IF ( ISBLANK ( change ), "No comparison yet", Fmt.Change ( change ) & " " & changeLabel )
 			VAR Svg =
-				"<svg xmlns='http://www.w3.org/2000/svg' width='240' height='132' viewBox='0 0 240 132'>"
-					& "<rect x='0.5' y='0.5' width='239' height='131' rx='14' fill='#FFFFFF' stroke='#E3E8EF'/>"
-					& "<rect x='0' y='16' width='4' height='26' rx='2' fill='" & accent & "'/>"
-					& "<text x='16' y='30' font-family='Segoe UI, Arial' font-size='13' fill='#5B6B82'>" & title & "</text>"
-					& "<text x='16' y='66' font-family='Segoe UI Semibold, Segoe UI, Arial' font-size='30' font-weight='600' fill='#0B1F33'>" & valueText & "</text>"
-					& "<text x='16' y='86' font-family='Segoe UI, Arial' font-size='12' fill='" & ChangeColor & "'>" & ChangeText & "</text>"
-					& "<polyline points='" & sparkPoints & "' transform='translate(15 90)' fill='none' stroke='" & accent & "' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/>"
+				"<svg xmlns='http://www.w3.org/2000/svg' width='236' height='118' viewBox='0 0 236 118'>"
+					& "<rect x='0.5' y='0.5' width='235' height='117' rx='12' fill='#FFFFFF' stroke='#E3E8EF'/>"
+					& "<rect x='0' y='14' width='4' height='24' rx='2' fill='" & accent & "'/>"
+					& "<text x='16' y='26' font-family='Segoe UI, Arial' font-size='13' fill='#5B6B82'>" & title & "</text>"
+					& "<text x='16' y='57' font-family='Segoe UI, Arial, sans-serif' font-size='27' font-weight='600' fill='#0B1F33'>" & valueText & "</text>"
+					& "<text x='16' y='75' font-family='Segoe UI, Arial' font-size='12' fill='" & ChangeColor & "'>" & ChangeText & "</text>"
+					& "<polyline points='" & sparkPoints & "' transform='translate(15 83)' fill='none' stroke='" & accent & "' stroke-width='2' stroke-linejoin='round' stroke-linecap='round'/>"
 					& "</svg>"
 			RETURN
-				"data:image/svg+xml;utf8," & SUBSTITUTE ( Svg, "#", "%23" )
+				"data:image/svg+xml;utf8," & SUBSTITUTE ( SUBSTITUTE ( Svg, "%", "%25" ), "#", "%23" )
 
 /// A horizontal bar for table cells, as an SVG data URI.
-/// @param {numeric} value - Bar value
+/// @param {numeric} amount - Bar value
 /// @param {numeric} maxValue - Value that fills the bar
 /// @param {string} color - Hex colour
 /// @param {string} label - Text drawn after the bar
 /// @returns {string} data:image/svg+xml URI
 function 'Svg.Bar' =
-		( value : NUMERIC, maxValue : NUMERIC, color : STRING, label : STRING ) =>
-			VAR W = MAX ( 0, MIN ( 1, DIVIDE ( value, maxValue ) ) ) * 120
+		( amount : NUMERIC, maxValue : NUMERIC, color : STRING, label : STRING ) =>
+			VAR W = MAX ( 0, MIN ( 1, DIVIDE ( amount, maxValue ) ) ) * 84
 			VAR Svg =
-				"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='20' viewBox='0 0 200 20'>"
-					& "<rect x='0' y='5' width='120' height='10' rx='5' fill='#EEF2F7'/>"
+				"<svg xmlns='http://www.w3.org/2000/svg' width='140' height='20' viewBox='0 0 140 20'>"
+					& "<rect x='0' y='5' width='84' height='10' rx='5' fill='#EEF2F7'/>"
 					& "<rect x='0' y='5' width='" & FORMAT ( W, "0.0", "en-US" ) & "' height='10' rx='5' fill='" & color & "'/>"
-					& "<text x='128' y='14' font-family='Segoe UI, Arial' font-size='11' fill='#334155'>" & label & "</text>"
+					& "<text x='90' y='14' font-family='Segoe UI, Arial' font-size='11' fill='#334155'>" & label & "</text>"
 					& "</svg>"
 			RETURN
-				IF ( NOT ISBLANK ( value ), "data:image/svg+xml;utf8," & SUBSTITUTE ( Svg, "#", "%23" ) )
+				IF ( NOT ISBLANK ( amount ), "data:image/svg+xml;utf8," & SUBSTITUTE ( SUBSTITUTE ( Svg, "%", "%25" ), "#", "%23" ) )
 
 /// A diverging bar centred on zero (for net flow), as an SVG data URI.
-/// @param {numeric} value - Signed value
+/// @param {numeric} amount - Signed value
 /// @param {numeric} maxAbs - Largest absolute value in the visual
 /// @param {string} label - Text drawn at the end
 /// @returns {string} data:image/svg+xml URI
 function 'Svg.DivergingBar' =
-		( value : NUMERIC, maxAbs : NUMERIC, label : STRING ) =>
-			VAR Half = 60
-			VAR Len = MIN ( 1, DIVIDE ( ABS ( value ), maxAbs ) ) * Half
-			VAR X = IF ( value >= 0, Half, Half - Len )
-			VAR Color = IF ( value >= 0, "#0E8A5F", "#C2410C" )
+		( amount : NUMERIC, maxAbs : NUMERIC, label : STRING ) =>
+			VAR Half = 42
+			VAR BarLen = MIN ( 1, DIVIDE ( ABS ( amount ), maxAbs ) ) * Half
+			VAR X = IF ( amount >= 0, Half, Half - BarLen )
+			VAR Color = IF ( amount >= 0, "#0E8A5F", "#C2410C" )
 			VAR Svg =
-				"<svg xmlns='http://www.w3.org/2000/svg' width='200' height='20' viewBox='0 0 200 20'>"
-					& "<rect x='0' y='5' width='120' height='10' rx='5' fill='#EEF2F7'/>"
-					& "<rect x='" & FORMAT ( X, "0.0", "en-US" ) & "' y='5' width='" & FORMAT ( Len, "0.0", "en-US" ) & "' height='10' fill='" & Color & "'/>"
-					& "<line x1='60' y1='2' x2='60' y2='18' stroke='#94A3B8' stroke-width='1'/>"
-					& "<text x='128' y='14' font-family='Segoe UI, Arial' font-size='11' fill='" & Color & "'>" & label & "</text>"
+				"<svg xmlns='http://www.w3.org/2000/svg' width='140' height='20' viewBox='0 0 140 20'>"
+					& "<rect x='0' y='5' width='84' height='10' rx='5' fill='#EEF2F7'/>"
+					& "<rect x='" & FORMAT ( X, "0.0", "en-US" ) & "' y='5' width='" & FORMAT ( BarLen, "0.0", "en-US" ) & "' height='10' fill='" & Color & "'/>"
+					& "<line x1='42' y1='2' x2='42' y2='18' stroke='#94A3B8' stroke-width='1'/>"
+					& "<text x='90' y='14' font-family='Segoe UI, Arial' font-size='11' fill='" & Color & "'>" & label & "</text>"
 					& "</svg>"
 			RETURN
-				IF ( NOT ISBLANK ( value ), "data:image/svg+xml;utf8," & SUBSTITUTE ( Svg, "#", "%23" ) )
+				IF ( NOT ISBLANK ( amount ), "data:image/svg+xml;utf8," & SUBSTITUTE ( SUBSTITUTE ( Svg, "%", "%25" ), "#", "%23" ) )
 

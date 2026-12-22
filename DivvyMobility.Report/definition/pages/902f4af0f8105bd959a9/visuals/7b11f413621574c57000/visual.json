@@ -3,9 +3,9 @@
   "name": "7b11f413621574c57000",
   "position": {
     "x": 1116,
-    "y": 72,
+    "y": 62,
     "z": 1700,
-    "height": 50,
+    "height": 62,
     "width": 140,
     "tabOrder": 1700
   },
@@ -41,7 +41,7 @@
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "22D"
+                  "Value": "16D"
                 }
               }
             },
@@ -59,7 +59,7 @@
             "fontFamily": {
               "expr": {
                 "Literal": {
-                  "Value": "'Segoe UI Semibold'"
+                  "Value": "'''Segoe UI Semibold'', wf_segoe-ui_semibold, helvetica, arial, sans-serif'"
                 }
               }
             }

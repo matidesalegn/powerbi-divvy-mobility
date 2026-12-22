@@ -10,19 +10,44 @@ Data ends on 30 November 2026. A naive `SAMEPERIODLASTYEAR` for "2026" compares 
 
 ```dax
 Trips PY =
-VAR LastDate = [Last Data Date]                       -- MAX(Trips[StartDate]) with REMOVEFILTERS()
+VAR LastDataDay = [Last Data Date]                    -- MAX(Trips[StartDate]) with REMOVEFILTERS()
 VAR DatesWithData =
-    CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+    CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDataDay ) )
 RETURN
-    IF ( MIN ( 'Date'[Date] ) <= LastDate,
+    IF ( MIN ( 'Date'[Date] ) <= LastDataDay,
          CALCULATE ( [Trips], SAMEPERIODLASTYEAR ( DatesWithData ) ) )
 ```
 
 Only the dates in context that have data are shifted back a year, so 2026 (Jan to Nov) is set
 against Jan to Nov 2025: 6,085,201 trips against 5,263,358, **+15.6%**. `KEEPFILTERS` matters: a
-plain `'Date'[Date] <= LastDate` would replace a date-slicer filter instead of intersecting it. The
+plain `'Date'[Date] <= LastDataDay` would replace a date-slicer filter instead of intersecting it. The
 outer `IF` blanks the measure for future periods, so charts stop at the last data point instead of
 drawing a line to zero. `Trips PY YTD` uses the same idea with `DATESYTD` around the shifted dates.
+
+Variable names avoid words DAX already uses. The first service import rejected variables called
+`LastDate`, `Id` and `Len`, which clash with the DAX functions `LASTDATE` and `LEN` and with a
+reserved name; they are now `LastDataDay`, `ThisStation` and `BarLen`.
+
+### Year-on-year over a selection longer than a year
+
+The data starts in January 2025, so the default view (January 2025 to November 2026) holds 23
+months and its prior year holds only the 11 months of 2025 that have one. The first published
+version showed **+118.2%** on the KPI cards for exactly that reason. `Trips YoY %`, the KPI cards
+and the `YoY` items of the calculation group now compare only the days that have a day one year
+earlier:
+
+```dax
+VAR FirstCompDay = [First Comparable Date]            -- EDATE ( first trip date, 12 )
+VAR CompDays =
+    CALCULATETABLE ( VALUES ( 'Date'[Date] ),
+        KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
+VAR Cur  = CALCULATE ( [Trips], CompDays )
+VAR Prev = CALCULATE ( [Trips], SAMEPERIODLASTYEAR ( CompDays ) )
+RETURN IF ( NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) )
+```
+
+Over the whole period that is again January to November 2026 against the same months of 2025:
+**+15.6%**. Two DAX tests (`trips_yoy_all_dates`, `calc_group_yoy_pct_all_dates`) cover it.
 
 ## Same weekday last year
 
@@ -35,9 +60,10 @@ Saturday; "same date last year" would compare a Saturday with a Friday.
 Seven items (Actual, Prior Year, YoY, YoY %, YTD, Prior YTD, Rolling 28 Days) apply to any measure,
 so the model does not need a PY, YoY and YTD copy of every measure. Points worth noting:
 
-- **Sideways recursion**: `YoY` calls the `Prior Year` item by filtering the group's own column,
-  `CALCULATE ( SELECTEDMEASURE (), 'Time Comparison'[Comparison] = "Prior Year" )`, so the
-  comparable-year logic lives in one place.
+- **Comparable days**: `YoY` and `YoY %` work out the days that have a day one year earlier (see
+  above) and shift only those. An earlier version called the `Prior Year` item through sideways
+  recursion (`CALCULATE ( SELECTEDMEASURE (), 'Time Comparison'[Comparison] = "Prior Year" )`),
+  which was shorter but compared 23 months with 11 over the full date range.
 - **Dynamic format string** on `YoY %`: percentage for numbers, the measure's own format otherwise.
 - **The variant trap**: once a calculation group exists, every measure can be text or number. Each
   item checks `ISNUMERIC ( SELECTEDMEASURE () )` and passes text measures (titles, SVG images)
@@ -115,15 +141,16 @@ The model uses compatibility level 1702 and seven DAX user-defined functions
 
 | Function | Used by |
 |---|---|
-| `Geo.AreaKey ( lat, lng )`, `Geo.AreaName ( key )` | the Stations calculated table; the same bands as `fnAreaKey` in Power Query |
+| `Geo.AreaKey ( lat, lng )`, `Geo.AreaName ( key )` | not called by the model at the moment: kept as a small reusable library of the area bands (the same bands as `fnAreaKey` in Power Query). The Stations table used to call them, and now writes the bands out inline so the calculated table does not depend on a model function |
 | `Fmt.Change ( ratio )` | "▲ 15.6%" text in KPI cards |
 | `Svg.SparkPoints ( axisRef EXPR, measureRef EXPR, width, height )` | sparklines; the `EXPR` parameters are evaluated lazily per month, so any measure can be passed in |
-| `Svg.KpiCard ( ... )` | the five KPI cards on the Overview page |
+| `Svg.KpiCard ( ... )` | the five KPI cards on the Overview page (trips, ride hours, average trip, member share, e-bike share) |
 | `Svg.Bar`, `Svg.DivergingBar` | in-cell bars for departures and net flow in the stations table |
 
 ## SVG visuals from DAX
 
 The KPI cards and table bars are measures with data category `ImageUrl` that return
-`data:image/svg+xml;utf8,<svg ...>`. Two details: every `#` in a colour is encoded as `%23` (a raw
-`#` ends the URI), and numbers go through `FORMAT ( x, "0.0", "en-US" )` so a comma locale cannot
+`data:image/svg+xml;utf8,<svg ...>`. Two details: every `%` is encoded as `%25` and then every `#` as `%23` (a raw
+`#` ends the URI, and a raw `%` in a label such as "15.6%" broke the first published cards, which
+came out black), and numbers go through `FORMAT ( x, "0.0", "en-US" )` so a comma locale cannot
 write `12,5` into an SVG coordinate. Images are native Power BI, no custom visual is installed.

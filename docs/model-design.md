@@ -149,11 +149,16 @@ example "Navy Pier" and "NAVY PIER"). The Stations table pulls this dimension ou
   than one station;
 - the average of the rounded trip coordinates as the station's position.
 
-It is a calculated table built with `GROUPBY` and `CURRENTGROUP()`. Those functions do not use
-context transition, so the table does not depend on the relationships that point at it (a
-`SUMMARIZE` with `CALCULATE` there would create a circular dependency). It is rebuilt at every
-refresh, which costs one pass over the fact table in memory instead of a second download of every
-file.
+It is a calculated table. The first version used `GROUPBY` with `CURRENTGROUP()`, which avoids
+context transition. In Power BI Service it went over the Pro per-query memory limit (1,761 MB used
+against a 1,331 MB limit) because `GROUPBY` keeps every row of the group in memory. The published
+version groups with `SUMMARIZE` and plain aggregations (`COUNTROWS ( Trips )`,
+`SUM ( Trips[StartLat] )`), which the engine computes in one scan without holding the rows, and
+there is no `CALCULATE` in it, so it still has no circular dependency on the relationships that
+point at it. The area of each station is written out inline with `SWITCH` instead of calling the
+`Geo.AreaKey` function. It is rebuilt at every refresh, which costs one pass over the fact table in
+memory instead of a second download of every file. In the service it has 3,745 rows, with a unique
+key (checked by `tools/check_live.py --tables`).
 
 ## Junk dimension
 
@@ -201,12 +206,14 @@ Security filters Areas, and through the start-area relationship, Trips and Stati
 Weather and the station list are public data and stay unfiltered. A secured user still sees where
 their own trips end (through `TREATAS`), because the security filter on Areas keeps applying to the
 start area. The sample users in Area Access are fictitious (`contoso.example`); in Power BI Service
-the roles are tested with **Security → Test as role**, and the DAX test file has one RLS test.
+the roles are tested with **Security → Test as role**. The DAX test file has one RLS test, which
+impersonates a user through `EffectiveUserName`; it needs a real account in the tenant, so it has not
+run. The role check in the service (South Side analyst, expected 478,940 trips in 2026) is still to do.
 
 ## Areas: an honest approximation
 
 Chicago's 77 official community areas would be the right geography, but the city's boundary file
 was not reachable from the build machine, and a spatial join inside Power Query would not run in
 the service. The model uses six latitude and longitude bands (Far North, North, Central, West,
-South, Far South), defined the same way in Power Query (`fnAreaKey`), DAX (`Geo.AreaKey`) and the
-Python reference pipeline. The report and the README call them approximate bands.
+South, Far South), defined the same way in Power Query (`fnAreaKey`), DAX (the `Geo.AreaKey` function and the
+Stations table) and the Python reference pipeline. The report and the README call them approximate bands.

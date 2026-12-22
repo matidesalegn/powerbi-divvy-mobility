@@ -2,7 +2,7 @@
 /// station list with the trip files, so the stations come from the start and end columns of Trips.
 /// The name is the one used on most trips, and the position is the average of the rounded trip coordinates.
 /// Role-playing: Trips[StartStationId] is the active relationship, Trips[EndStationId] the inactive one.
-/// Built with GROUPBY and CURRENTGROUP (no context transition), so it does not depend on its own relationships.
+/// Grouped with SUMMARIZE over 11.5 million trips: GROUPBY held them all in memory and went over the Pro query limit.
 table Stations
 
 	column StationId
@@ -60,13 +60,13 @@ table Stations
 		source = ```
 				VAR StartSide =
 					SELECTCOLUMNS (
-						GROUPBY (
+						SUMMARIZE (
 							Trips,
 							Trips[StartStationId],
 							Trips[StartStationName],
-							"@Rides", COUNTX ( CURRENTGROUP (), 1 ),
-							"@LatSum", SUMX ( CURRENTGROUP (), Trips[StartLat] ),
-							"@LngSum", SUMX ( CURRENTGROUP (), Trips[StartLng] )
+							"@Rides", COUNTROWS ( Trips ),
+							"@LatSum", SUM ( Trips[StartLat] ),
+							"@LngSum", SUM ( Trips[StartLng] )
 						),
 						"StationId", Trips[StartStationId],
 						"StationName", Trips[StartStationName],
@@ -76,13 +76,13 @@ table Stations
 					)
 				VAR EndSide =
 					SELECTCOLUMNS (
-						GROUPBY (
+						SUMMARIZE (
 							Trips,
 							Trips[EndStationId],
 							Trips[EndStationName],
-							"@Rides", COUNTX ( CURRENTGROUP (), 1 ),
-							"@LatSum", SUMX ( CURRENTGROUP (), Trips[EndLat] ),
-							"@LngSum", SUMX ( CURRENTGROUP (), Trips[EndLng] )
+							"@Rides", COUNTROWS ( Trips ),
+							"@LatSum", SUM ( Trips[EndLat] ),
+							"@LngSum", SUM ( Trips[EndLng] )
 						),
 						"StationId", Trips[EndStationId],
 						"StationName", Trips[EndStationName],
@@ -113,23 +113,33 @@ table Stations
 						ById,
 						"StationId", [StationId],
 						"Station",
-							VAR Id = [StationId]
+							VAR ThisStation = [StationId]
 							VAR TopRides = [@Top]
-							RETURN MAXX ( FILTER ( ByName, [StationId] = Id && [@Rides] = TopRides ), [StationName] ),
+							RETURN MAXX ( FILTER ( ByName, [StationId] = ThisStation && [@Rides] = TopRides ), [StationName] ),
 						"Station Label",
-							VAR Id = [StationId]
+							VAR ThisStation = [StationId]
 							VAR TopRides = [@Top]
-							VAR Name = MAXX ( FILTER ( ByName, [StationId] = Id && [@Rides] = TopRides ), [StationName] )
-							RETURN IF ( Id = "DOCKLESS", Name, Name & " (" & Id & ")" ),
+							VAR TopName = MAXX ( FILTER ( ByName, [StationId] = ThisStation && [@Rides] = TopRides ), [StationName] )
+							RETURN IF ( ThisStation = "DOCKLESS", TopName, TopName & " (" & ThisStation & ")" ),
 						"Station Type", IF ( [StationId] = "DOCKLESS", "Dockless", "Docking station" ),
 						"Latitude", IF ( [StationId] <> "DOCKLESS", ROUND ( DIVIDE ( [@LatSum], [@Total] ), 4 ) ),
 						"Longitude", IF ( [StationId] <> "DOCKLESS", ROUND ( DIVIDE ( [@LngSum], [@Total] ), 4 ) ),
 						"Station Area",
-							IF (
-								[StationId] = "DOCKLESS",
-								"Dockless",
-								Geo.AreaName ( Geo.AreaKey ( ROUND ( DIVIDE ( [@LatSum], [@Total] ), 3 ), ROUND ( DIVIDE ( [@LngSum], [@Total] ), 3 ) ) )
-							),
+							// Same bands as Geo.AreaKey, written out so this table does not depend on a model function
+							VAR Lat = ROUND ( DIVIDE ( [@LatSum], [@Total] ), 3 )
+							VAR Lng = ROUND ( DIVIDE ( [@LngSum], [@Total] ), 3 )
+							RETURN
+								SWITCH (
+									TRUE (),
+									[StationId] = "DOCKLESS", "Dockless",
+									ISBLANK ( Lat ) || ISBLANK ( Lng ), "Unknown location",
+									Lat >= 41.98, "Far North Side",
+									Lat >= 41.91, "North Side",
+									Lat >= 41.86 && Lng >= -87.66, "Central (Loop & Near North)",
+									Lat >= 41.83 && Lng < -87.66, "West Side",
+									Lat >= 41.75, "South Side",
+									"Far South Side"
+								),
 						"Trip Records", [@Total]
 					)
 				```

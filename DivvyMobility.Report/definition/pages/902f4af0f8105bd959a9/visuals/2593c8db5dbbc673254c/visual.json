@@ -47,21 +47,6 @@
             },
             {
               "field": {
-                "Column": {
-                  "Expression": {
-                    "SourceRef": {
-                      "Entity": "Stations"
-                    }
-                  },
-                  "Property": "Station Area"
-                }
-              },
-              "queryRef": "Stations.Station Area",
-              "nativeQueryRef": "Area",
-              "displayName": "Area"
-            },
-            {
-              "field": {
                 "Measure": {
                   "Expression": {
                     "SourceRef": {
@@ -133,13 +118,13 @@
                     "Entity": "_Measures"
                   }
                 },
-                "Property": "Departures"
+                "Property": "Station Rank"
               }
             },
-            "direction": "Descending"
+            "direction": "Ascending"
           }
         ],
-        "isDefaultSort": true
+        "isDefaultSort": false
       }
     },
     "objects": {
@@ -156,7 +141,7 @@
             "imageWidth": {
               "expr": {
                 "Literal": {
-                  "Value": "200D"
+                  "Value": "140D"
                 }
               }
             },
@@ -234,7 +219,7 @@
             "fontFamily": {
               "expr": {
                 "Literal": {
-                  "Value": "'Segoe UI Semibold'"
+                  "Value": "'''Segoe UI Semibold'', wf_segoe-ui_semibold, helvetica, arial, sans-serif'"
                 }
               }
             }

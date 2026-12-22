@@ -87,15 +87,21 @@ table _Measures
 		formatString: d mmm yyyy
 		displayFolder: 3 Time intelligence
 
+	/// First date that has a day one year earlier to compare with. Year-on-year changes start here, so a
+	/// selection longer than a year is not set against a shorter one.
+	measure 'First Comparable Date' = EDATE ( CALCULATE ( MIN ( Trips[StartDate] ), REMOVEFILTERS () ), 12 )
+		formatString: d mmm yyyy
+		displayFolder: 3 Time intelligence
+
 	/// Trips in the same period one year earlier, limited to the days that have data this year
 	/// (a comparable prior year: Jan-Nov 2026 is compared with Jan-Nov 2025, not with all of 2025).
 	measure 'Trips PY' =
-			VAR LastDate = [Last Data Date]
+			VAR LastDataDay = [Last Data Date]
 			VAR DatesWithData =
-				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDataDay ) )
 			RETURN
 				IF (
-					MIN ( 'Date'[Date] ) <= LastDate,
+					MIN ( 'Date'[Date] ) <= LastDataDay,
 					CALCULATE ( [Trips], SAMEPERIODLASTYEAR ( DatesWithData ) )
 				)
 		formatString: #,0
@@ -103,8 +109,12 @@ table _Measures
 
 	/// Change against the comparable prior year.
 	measure 'Trips YoY %' =
-			VAR Cur = [Trips]
-			VAR Prev = [Trips PY]
+			VAR LastDataDay = [Last Data Date]
+			VAR FirstCompDay = [First Comparable Date]
+			VAR CompDays =
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
+			VAR Cur = CALCULATE ( [Trips], CompDays )
+			VAR Prev = CALCULATE ( [Trips], SAMEPERIODLASTYEAR ( CompDays ) )
 			RETURN
 				IF ( NOT ISBLANK ( Cur ) && NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) )
 		formatString: +0.0%;-0.0%;0.0%
@@ -112,23 +122,23 @@ table _Measures
 
 	/// Year to date, up to the last day with data.
 	measure 'Trips YTD' =
-			VAR LastDate = [Last Data Date]
+			VAR LastDataDay = [Last Data Date]
 			RETURN
 				IF (
-					MIN ( 'Date'[Date] ) <= LastDate,
-					CALCULATE ( [Trips], DATESYTD ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+					MIN ( 'Date'[Date] ) <= LastDataDay,
+					CALCULATE ( [Trips], DATESYTD ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDataDay ) )
 				)
 		formatString: #,0
 		displayFolder: 3 Time intelligence
 
 	/// Prior year to date, cut at the same day of the year as the last day with data.
 	measure 'Trips PY YTD' =
-			VAR LastDate = [Last Data Date]
+			VAR LastDataDay = [Last Data Date]
 			VAR DatesWithData =
-				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDataDay ) )
 			RETURN
 				IF (
-					MIN ( 'Date'[Date] ) <= LastDate,
+					MIN ( 'Date'[Date] ) <= LastDataDay,
 					CALCULATE ( [Trips], DATESYTD ( SAMEPERIODLASTYEAR ( DatesWithData ) ) )
 				)
 		formatString: #,0
@@ -387,6 +397,11 @@ table _Measures
 					& FORMAT ( ABS ( [Wet Day Effect %] ), "0%" ) & " fewer trips than a dry one."
 		displayFolder: 6 Labels
 
+	/// Trips shown in thousands, so 24 narrow hour columns fit in the heatmap.
+	measure 'Trips (thousands)' = [Trips]
+		formatString: #,0,
+		displayFolder: 7 Visuals (SVG)
+
 	/// KPI card: trips, change against the comparable prior year, monthly sparkline.
 	measure 'KPI Trips' =
 			Svg.KpiCard (
@@ -394,7 +409,7 @@ table _Measures
 				FORMAT ( [Trips], "#,0" ),
 				[Trips YoY %],
 				"vs last year",
-				Svg.SparkPoints ( 'Date'[Year Month Number], [Trips], 210, 34 ),
+				Svg.SparkPoints ( 'Date'[Year Month Number], [Trips], 206, 28 ),
 				"#1F6FEB"
 			)
 		displayFolder: 7 Visuals (SVG)
@@ -402,33 +417,42 @@ table _Measures
 
 	/// KPI card: ride hours.
 	measure 'KPI Ride Hours' =
-			VAR LastDate = [Last Data Date]
+			VAR LastDataDay = [Last Data Date]
+			VAR FirstCompDay = [First Comparable Date]
+			VAR CompDays =
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
 			VAR Cur = [Ride Hours]
-			VAR Prev = CALCULATE ( [Ride Hours], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+			VAR Comp = CALCULATE ( [Ride Hours], CompDays )
+			VAR Prev = CALCULATE ( [Ride Hours], SAMEPERIODLASTYEAR ( CompDays ) )
 			RETURN
 				Svg.KpiCard (
 					"Ride hours",
 					FORMAT ( Cur, "#,0" ),
-					IF ( NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) ),
+					IF ( NOT ISBLANK ( Prev ), DIVIDE ( Comp - Prev, Prev ) ),
 					"vs last year",
-					Svg.SparkPoints ( 'Date'[Year Month Number], [Ride Hours], 210, 34 ),
+					Svg.SparkPoints ( 'Date'[Year Month Number], [Ride Hours], 206, 28 ),
 					"#0EA5A4"
 				)
 		displayFolder: 7 Visuals (SVG)
 		dataCategory: ImageUrl
 
-	/// KPI card: median trip duration.
-	measure 'KPI Median Duration' =
-			VAR LastDate = [Last Data Date]
-			VAR Cur = [Median Duration (min)]
-			VAR Prev = CALCULATE ( [Median Duration (min)], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+	/// KPI card: mean trip duration. The mean, not the median: a median for every month of the sparkline
+	/// has to hold all the trips at once, and the visual fails over the full 24 months on a Pro workspace.
+	measure 'KPI Avg Duration' =
+			VAR LastDataDay = [Last Data Date]
+			VAR FirstCompDay = [First Comparable Date]
+			VAR CompDays =
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
+			VAR Cur = [Avg Duration (min)]
+			VAR Comp = CALCULATE ( [Avg Duration (min)], CompDays )
+			VAR Prev = CALCULATE ( [Avg Duration (min)], SAMEPERIODLASTYEAR ( CompDays ) )
 			RETURN
 				Svg.KpiCard (
-					"Median trip (min)",
+					"Average trip (min)",
 					FORMAT ( Cur, "0.0" ),
-					IF ( NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) ),
+					IF ( NOT ISBLANK ( Prev ), DIVIDE ( Comp - Prev, Prev ) ),
 					"vs last year",
-					Svg.SparkPoints ( 'Date'[Year Month Number], [Median Duration (min)], 210, 34 ),
+					Svg.SparkPoints ( 'Date'[Year Month Number], [Avg Duration (min)], 206, 28 ),
 					"#8B5CF6"
 				)
 		displayFolder: 7 Visuals (SVG)
@@ -436,16 +460,20 @@ table _Measures
 
 	/// KPI card: member share, change shown in percentage points.
 	measure 'KPI Member Share' =
-			VAR LastDate = [Last Data Date]
+			VAR LastDataDay = [Last Data Date]
+			VAR FirstCompDay = [First Comparable Date]
+			VAR CompDays =
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
 			VAR Cur = [Member Share %]
-			VAR Prev = CALCULATE ( [Member Share %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+			VAR Comp = CALCULATE ( [Member Share %], CompDays )
+			VAR Prev = CALCULATE ( [Member Share %], SAMEPERIODLASTYEAR ( CompDays ) )
 			RETURN
 				Svg.KpiCard (
 					"Member share",
 					FORMAT ( Cur, "0.0%" ),
-					IF ( NOT ISBLANK ( Prev ), Cur - Prev ),
-					"pts vs last year",
-					Svg.SparkPoints ( 'Date'[Year Month Number], [Member Share %], 210, 34 ),
+					IF ( NOT ISBLANK ( Prev ), Comp - Prev ),
+					"points vs last year",
+					Svg.SparkPoints ( 'Date'[Year Month Number], [Member Share %], 206, 28 ),
 					"#F59E0B"
 				)
 		displayFolder: 7 Visuals (SVG)
@@ -453,16 +481,20 @@ table _Measures
 
 	/// KPI card: e-bike share, change shown in percentage points.
 	measure 'KPI E-bike Share' =
-			VAR LastDate = [Last Data Date]
+			VAR LastDataDay = [Last Data Date]
+			VAR FirstCompDay = [First Comparable Date]
+			VAR CompDays =
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
 			VAR Cur = [E-bike Share %]
-			VAR Prev = CALCULATE ( [E-bike Share %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+			VAR Comp = CALCULATE ( [E-bike Share %], CompDays )
+			VAR Prev = CALCULATE ( [E-bike Share %], SAMEPERIODLASTYEAR ( CompDays ) )
 			RETURN
 				Svg.KpiCard (
 					"E-bike share",
 					FORMAT ( Cur, "0.0%" ),
-					IF ( NOT ISBLANK ( Prev ), Cur - Prev ),
-					"pts vs last year",
-					Svg.SparkPoints ( 'Date'[Year Month Number], [E-bike Share %], 210, 34 ),
+					IF ( NOT ISBLANK ( Prev ), Comp - Prev ),
+					"points vs last year",
+					Svg.SparkPoints ( 'Date'[Year Month Number], [E-bike Share %], 206, 28 ),
 					"#E11D48"
 				)
 		displayFolder: 7 Visuals (SVG)

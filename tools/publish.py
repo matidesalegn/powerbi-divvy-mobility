@@ -44,7 +44,7 @@ class Api:
         self.base, self.tok = base, tok
 
     def call(self, method: str, path: str, body=None, raw=False):
-        url = path if path.startswith("http") else self.base + path
+        url = (path if path.startswith("http") else self.base + path).replace(" ", "%20")
         data = json.dumps(body).encode() if body is not None else None
         req = urllib.request.Request(url, data=data, method=method,
                                      headers={"Authorization": f"Bearer {self.tok}", "Content-Type": "application/json"})

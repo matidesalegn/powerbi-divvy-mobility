@@ -8,20 +8,23 @@ table 'Time Comparison'
 		calculationItem Actual = SELECTEDMEASURE ()
 
 		calculationItem 'Prior Year' =
-				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
-				VAR DatesWithData = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+				VAR LastDataDay = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				VAR DatesWithData = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDataDay ) )
 				RETURN
 					IF (
 						ISNUMERIC ( SELECTEDMEASURE () ),
-						IF ( MIN ( 'Date'[Date] ) <= LastDate, CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( DatesWithData ) ) ),
+						IF ( MIN ( 'Date'[Date] ) <= LastDataDay, CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( DatesWithData ) ) ),
 						SELECTEDMEASURE ()
 					)
 
 		calculationItem YoY =
 				IF (
 					ISNUMERIC ( SELECTEDMEASURE () ),
-					VAR Cur = SELECTEDMEASURE ()
-					VAR Prev = CALCULATE ( SELECTEDMEASURE (), 'Time Comparison'[Comparison] = "Prior Year" )
+					VAR LastDataDay = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+					VAR FirstCompDay = EDATE ( CALCULATE ( MIN ( Trips[StartDate] ), REMOVEFILTERS () ), 12 )
+					VAR CompDays = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
+					VAR Cur = CALCULATE ( SELECTEDMEASURE (), CompDays )
+					VAR Prev = CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( CompDays ) )
 					RETURN IF ( NOT ISBLANK ( Prev ), Cur - Prev ),
 					SELECTEDMEASURE ()
 				)
@@ -29,8 +32,11 @@ table 'Time Comparison'
 		calculationItem 'YoY %' =
 				IF (
 					ISNUMERIC ( SELECTEDMEASURE () ),
-					VAR Cur = SELECTEDMEASURE ()
-					VAR Prev = CALCULATE ( SELECTEDMEASURE (), 'Time Comparison'[Comparison] = "Prior Year" )
+					VAR LastDataDay = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+					VAR FirstCompDay = EDATE ( CALCULATE ( MIN ( Trips[StartDate] ), REMOVEFILTERS () ), 12 )
+					VAR CompDays = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] >= FirstCompDay && 'Date'[Date] <= LastDataDay ) )
+					VAR Cur = CALCULATE ( SELECTEDMEASURE (), CompDays )
+					VAR Prev = CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( CompDays ) )
 					RETURN IF ( NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) ),
 					SELECTEDMEASURE ()
 				)
@@ -38,37 +44,37 @@ table 'Time Comparison'
 			formatStringDefinition = IF ( ISNUMERIC ( SELECTEDMEASURE () ), "+0.0%;-0.0%;0.0%", SELECTEDMEASUREFORMATSTRING () )
 
 		calculationItem YTD =
-				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				VAR LastDataDay = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
 				RETURN
 					IF (
 						ISNUMERIC ( SELECTEDMEASURE () ),
 						IF (
-							MIN ( 'Date'[Date] ) <= LastDate,
-							CALCULATE ( SELECTEDMEASURE (), DATESYTD ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+							MIN ( 'Date'[Date] ) <= LastDataDay,
+							CALCULATE ( SELECTEDMEASURE (), DATESYTD ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDataDay ) )
 						),
 						SELECTEDMEASURE ()
 					)
 
 		calculationItem 'Prior YTD' =
-				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
-				VAR DatesWithData = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+				VAR LastDataDay = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				VAR DatesWithData = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDataDay ) )
 				RETURN
 					IF (
 						ISNUMERIC ( SELECTEDMEASURE () ),
 						IF (
-							MIN ( 'Date'[Date] ) <= LastDate,
+							MIN ( 'Date'[Date] ) <= LastDataDay,
 							CALCULATE ( SELECTEDMEASURE (), DATESYTD ( SAMEPERIODLASTYEAR ( DatesWithData ) ) )
 						),
 						SELECTEDMEASURE ()
 					)
 
 		calculationItem 'Rolling 28 Days' =
-				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				VAR LastDataDay = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
 				VAR D = MAX ( 'Date'[Date] )
 				RETURN
 					IF (
 						ISNUMERIC ( SELECTEDMEASURE () ),
-						IF ( D <= LastDate, CALCULATE ( SELECTEDMEASURE (), DATESINPERIOD ( 'Date'[Date], D, -28, DAY ) ) ),
+						IF ( D <= LastDataDay, CALCULATE ( SELECTEDMEASURE (), DATESINPERIOD ( 'Date'[Date], D, -28, DAY ) ) ),
 						SELECTEDMEASURE ()
 					)
 
