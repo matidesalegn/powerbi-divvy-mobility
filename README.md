@@ -22,10 +22,9 @@ row-level security, incremental refresh, and automated checks written to run on 
 > **Status: built as code; publishing is pending.** Nothing here has been published to Power BI
 > Service or refreshed there yet, so the model has not yet been loaded by a Power BI engine.
 > `tools/publish.py` is written but has not been run, and the 25 DAX tests have not been run.
-> All checks listed below ran locally. The CI workflow has not run yet, because the GitHub
-> account's Actions are paused over a billing issue. [docs/results.md](docs/results.md) records
-> each result once it exists. The headline figures come from the independent DuckDB pipeline
-> over the real trip files.
+> All checks listed below ran locally. The CI workflow has not run on GitHub yet.
+> [docs/results.md](docs/results.md) records each result once it exists. The headline figures come
+> from the independent DuckDB pipeline over the real trip files.
 
 ## The data
 

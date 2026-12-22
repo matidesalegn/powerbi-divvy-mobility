@@ -11,4 +11,4 @@ actually run. All checks so far ran locally; the CI workflow has not run on GitH
 | DAX tests (`tools/run_dax_tests.py`) | pending, 25 tests |
 | Row-level security test as role | pending |
 | Model size and largest columns (`INFO.STORAGETABLECOLUMNS`) | pending |
-| CI workflow on GitHub | not run yet (GitHub Actions paused for the account over billing) |
+| CI workflow on GitHub | not run yet |
