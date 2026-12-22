@@ -2,26 +2,30 @@
 
 A Power BI project on 11.5 million real bike share trips, where the semantic model, the report and
 every check are plain text in git. It was built without Power BI Desktop: the model is TMDL, the
-report is PBIR generated from a Python layout spec, and the model is tested by static analysis and
-by DAX queries whose answers are computed independently in DuckDB.
+report is PBIR generated from a Python layout spec, and the model is checked by static analysis.
+DAX test queries, with answers computed independently in DuckDB, are written for the published model.
 
-**In plain words:** Chicago's bike share publishes every trip each month. This project loads two
-years of them (Jan 2025 to Nov 2026) straight from the public files into Power BI, adds the daily
-weather, and answers questions a city transport team would ask: how many trips, by whom, when, from
+**In plain words:** Chicago's bike share publishes every trip each month. This project is built to load two
+years of them (Jan 2025 to Nov 2026) straight from the public files into Power BI, add the daily
+weather, and answer questions a city transport team would ask: how many trips, by whom, when, from
 which stations, where bikes pile up, and how much rain keeps people off bikes. It is organised the
 way a production model should be: a clean star (in fact a galaxy) schema, measures in one place,
-row-level security, incremental refresh, and automated checks that run on every commit.
+row-level security, incremental refresh, and automated checks written to run on every commit.
 
 - 11,485,017 clean trips from 11,798,777 raw rows; 313,760 dropped by Divvy's own cleaning rules
 - 14 tables, 55 measures, 7 DAX user-defined functions, a calculation group, 2 field parameters, 3 security roles
 - 2026 (Jan to Nov) against the same months of 2025: **+15.6% trips**; a wet day has **28.5% fewer** trips than a dry one (2025); daily high temperature and daily trips correlate at **0.87**
-- Static model checks: 77 DAX expressions parse, every table, column and measure reference resolves, best-practice rules pass with 0 errors and 0 warnings
+- Static model checks (run locally): 77 DAX expressions parse, every table, column and measure reference resolves, best-practice rules pass with 0 errors and 0 warnings
 - 49 report files validate against Microsoft's published PBIR schemas; 71 field bindings resolve to the model
-- 25 DAX tests with expected answers from an independent DuckDB pipeline (including one row-level security test)
+- 25 DAX tests written, with expected answers from an independent DuckDB pipeline (including one row-level security test); they run against the published model, so they have not run yet
 
-> Publishing status: the model is published to Power BI Service on a Pro trial through the Fabric
-> REST API (no Desktop). Results of the first service refresh and the DAX test run are recorded in
-> [docs/results.md](docs/results.md) once that run completes.
+> **Status: built as code; publishing is pending.** Nothing here has been published to Power BI
+> Service or refreshed there yet, so the model has not yet been loaded by a Power BI engine.
+> `tools/publish.py` is written but has not been run, and the 25 DAX tests have not been run.
+> All checks listed below ran locally. The CI workflow has not run yet, because the GitHub
+> account's Actions are paused over a billing issue. [docs/results.md](docs/results.md) records
+> each result once it exists. The headline figures come from the independent DuckDB pipeline
+> over the real trip files.
 
 ## The data
 
@@ -30,8 +34,8 @@ row-level security, incremental refresh, and automated checks that run on every 
 | Divvy System Data, `divvy-tripdata.s3.amazonaws.com` | One zip of trips per month: start and end time, station, coordinates, rider type, bike type | Divvy Data License Agreement (Lyft Bikes and Scooters, LLC) |
 | NOAA GHCN-Daily, `noaa-ghcn-pds.s3.amazonaws.com` | Daily high and low temperature, precipitation, snowfall and wind at Chicago O'Hare (USW00094846) | Public domain (NOAA) |
 
-Power BI reads both straight from the public buckets with anonymous access, so the scheduled
-refresh in the service needs no gateway. No data is stored in this repository.
+Power BI reads both straight from the public buckets with anonymous access, so a scheduled
+refresh in the service would need no gateway. No data is stored in this repository.
 
 Three surprises in the raw files, all handled in Power Query:
 
@@ -111,8 +115,8 @@ SVG images returned by DAX measures, so no custom visual has to be installed.
 | Stations and flow | A station map drawn with a scatter chart (longitude and latitude, size by departures, colour by net flow); busiest stations with in-cell bars; trips starting and ending in each area |
 | About the model | The model diagram and notes on data, refresh and security |
 
-The backgrounds are in [design/backgrounds](design/backgrounds). Screenshots of the published
-report are added to [docs/images](docs/images) after the first refresh.
+The backgrounds are in [design/backgrounds](design/backgrounds). There are no screenshots of the
+rendered report yet: they will be added to [docs/images](docs/images) once it is published.
 
 ## Checks without Power BI Desktop
 
@@ -124,15 +128,16 @@ report are added to [docs/images](docs/images) after the first refresh.
 | Power Query structure (brackets, quotes, `let`/`in` pairs, known functions) | `tools/check_model.py` | 21 expressions pass |
 | Report JSON against Microsoft's schemas; field bindings; registered images | `tools/validate_report.py` | 49 files, 71 bindings, 0 errors |
 | Zip reader mirrored in Python | `pytest tests` | 24 passed |
-| DAX results against an independent DuckDB pipeline | `tools/run_dax_tests.py` | see docs/results.md |
+| DAX results against an independent DuckDB pipeline | `tools/run_dax_tests.py` | not run yet (needs the published model) |
 
 The DAX parser used for the syntax check does not know the unary `NOT` or tuple table constructors,
 and its Power Query parser does not yet handle comparisons, `??` or function literals. The checker
 works around the first two and falls back to structural checks for Power Query. Full validation of
 the model happens when the service imports it.
 
-CI (`.github/workflows/ci.yml`) runs the model and report checks, confirms the committed report
-matches its generator, and runs the unit tests.
+All results in this table come from local runs. The CI workflow (`.github/workflows/ci.yml`) runs
+the same model and report checks, confirms the committed report matches its generator, and runs
+the unit tests; it has not run on GitHub yet.
 
 ## Run it
 
@@ -145,7 +150,7 @@ make expected         # reference pipeline in DuckDB, then tests/dax_tests.json
 make build-report     # regenerate the report from tools/build_report.py
 
 az login --use-device-code
-make publish          # Fabric REST API: model + report, credentials, daily refresh, first refresh
+make publish          # not run yet: Fabric REST API, model + report, credentials, daily refresh, first refresh
 make dax-tests DATASET=<semantic model id>
 ```
 
