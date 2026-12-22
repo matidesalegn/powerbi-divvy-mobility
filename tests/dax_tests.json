@@ -1,0 +1,384 @@
+{
+  "source": "tools/reference_pipeline.py",
+  "tests": [
+    {
+      "name": "trips_by_month",
+      "dax": "EVALUATE SUMMARIZECOLUMNS ( 'Date'[Year Month Number], \"Trips\", [Trips] ) ORDER BY 'Date'[Year Month Number]",
+      "kind": "table",
+      "expected": [
+        [
+          202501,
+          135736
+        ],
+        [
+          202502,
+          149100
+        ],
+        [
+          202503,
+          291317
+        ],
+        [
+          202504,
+          363175
+        ],
+        [
+          202505,
+          489642
+        ],
+        [
+          202506,
+          658192
+        ],
+        [
+          202507,
+          738821
+        ],
+        [
+          202508,
+          766648
+        ],
+        [
+          202509,
+          695665
+        ],
+        [
+          202510,
+          628461
+        ],
+        [
+          202511,
+          346601
+        ],
+        [
+          202512,
+          136458
+        ],
+        [
+          202601,
+          133731
+        ],
+        [
+          202602,
+          197302
+        ],
+        [
+          202603,
+          308439
+        ],
+        [
+          202604,
+          435458
+        ],
+        [
+          202605,
+          635355
+        ],
+        [
+          202606,
+          741348
+        ],
+        [
+          202607,
+          845968
+        ],
+        [
+          202608,
+          846481
+        ],
+        [
+          202609,
+          751244
+        ],
+        [
+          202610,
+          750784
+        ],
+        [
+          202611,
+          439091
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": "Every month must match the reference row count exactly."
+    },
+    {
+      "name": "trips_by_rider_type_2025",
+      "dax": "EVALUATE CALCULATETABLE ( SUMMARIZECOLUMNS ( 'Trip Profile'[Rider Type], \"Trips\", [Trips] ), 'Date'[Year] = 2025 ) ORDER BY 'Trip Profile'[Rider Type]",
+      "kind": "table",
+      "expected": [
+        [
+          "Casual",
+          1915662
+        ],
+        [
+          "Member",
+          3484154
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": ""
+    },
+    {
+      "name": "member_share_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Member Share %], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 0.6443683618667649,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "ebike_share_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [E-bike Share %], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 0.7201006178760571,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "dockless_end_share_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Dockless End Share %], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 0.20369088876439742,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "avg_duration_2025",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Avg Duration (min)], 'Date'[Year] = 2025 ) )",
+      "kind": "scalar",
+      "expected": 14.896247072739762,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "median_duration_jul_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Median Duration (min)], 'Date'[Year Month Number] = 202607 ) )",
+      "kind": "scalar",
+      "expected": 10.3,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "ride_hours_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Ride Hours], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 1432893.5883333334,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "avg_distance_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Avg Distance (km)], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 2.300089048010816,
+      "tolerance": 1e-06,
+      "note": "Distances are rounded to 3 decimals in both pipelines; a tiny difference can come from floating point."
+    },
+    {
+      "name": "trips_py_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Trips PY], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 5263358,
+      "tolerance": 0.0,
+      "note": "Comparable prior year: only Jan-Nov 2025, because 2026 data ends on 30 Nov."
+    },
+    {
+      "name": "trips_yoy_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Trips YoY %], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 0.15614423339624628,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "calc_group_yoy_pct_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Trips], 'Date'[Year] = 2026, 'Time Comparison'[Comparison] = \"YoY %\" ) )",
+      "kind": "scalar",
+      "expected": 0.15614423339624628,
+      "tolerance": 1e-09,
+      "note": "Same answer through the calculation group."
+    },
+    {
+      "name": "same_weekday_ly_2026_07_04",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Trips Same Weekday LY], 'Date'[Date] = DATE ( 2026, 7, 4 ) ) )",
+      "kind": "scalar",
+      "expected": 28214,
+      "tolerance": 0.0,
+      "note": ""
+    },
+    {
+      "name": "trips_by_start_area_jul_2026",
+      "dax": "EVALUATE CALCULATETABLE ( SUMMARIZECOLUMNS ( Areas[Area], \"Trips\", [Trips] ), 'Date'[Year Month Number] = 202607 ) ORDER BY Areas[Area]",
+      "kind": "table",
+      "expected": [
+        [
+          "Central (Loop & Near North)",
+          358540
+        ],
+        [
+          "Far North Side",
+          29333
+        ],
+        [
+          "Far South Side",
+          1748
+        ],
+        [
+          "North Side",
+          348401
+        ],
+        [
+          "South Side",
+          53791
+        ],
+        [
+          "West Side",
+          54155
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": ""
+    },
+    {
+      "name": "trips_ending_central_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Trips Ending in Area], 'Date'[Year] = 2026, Areas[Area] = \"Central (Loop & Near North)\" ) )",
+      "kind": "scalar",
+      "expected": 2523482,
+      "tolerance": 0.0,
+      "note": ""
+    },
+    {
+      "name": "station_CHI01747_2026",
+      "dax": "EVALUATE CALCULATETABLE ( ROW ( \"Departures\", [Departures], \"Arrivals\", [Arrivals], \"Net\", [Net Flow] ), 'Date'[Year] = 2026, Stations[StationId] = \"CHI01747\" )",
+      "kind": "table",
+      "expected": [
+        [
+          65081,
+          64779,
+          -302
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": "Arrivals use the inactive end-station relationship (USERELATIONSHIP)."
+    },
+    {
+      "name": "station_CHI00374_2026",
+      "dax": "EVALUATE CALCULATETABLE ( ROW ( \"Departures\", [Departures], \"Arrivals\", [Arrivals], \"Net\", [Net Flow] ), 'Date'[Year] = 2026, Stations[StationId] = \"CHI00374\" )",
+      "kind": "table",
+      "expected": [
+        [
+          35418,
+          33690,
+          -1728
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": "Arrivals use the inactive end-station relationship (USERELATIONSHIP)."
+    },
+    {
+      "name": "station_CHI00252_2026",
+      "dax": "EVALUATE CALCULATETABLE ( ROW ( \"Departures\", [Departures], \"Arrivals\", [Arrivals], \"Net\", [Net Flow] ), 'Date'[Year] = 2026, Stations[StationId] = \"CHI00252\" )",
+      "kind": "table",
+      "expected": [
+        [
+          34016,
+          33934,
+          -82
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": "Arrivals use the inactive end-station relationship (USERELATIONSHIP)."
+    },
+    {
+      "name": "station_CHI00525_2026",
+      "dax": "EVALUATE CALCULATETABLE ( ROW ( \"Departures\", [Departures], \"Arrivals\", [Arrivals], \"Net\", [Net Flow] ), 'Date'[Year] = 2026, Stations[StationId] = \"CHI00525\" )",
+      "kind": "table",
+      "expected": [
+        [
+          30513,
+          31737,
+          1224
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": "Arrivals use the inactive end-station relationship (USERELATIONSHIP)."
+    },
+    {
+      "name": "station_CHI01772_2026",
+      "dax": "EVALUATE CALCULATETABLE ( ROW ( \"Departures\", [Departures], \"Arrivals\", [Arrivals], \"Net\", [Net Flow] ), 'Date'[Year] = 2026, Stations[StationId] = \"CHI01772\" )",
+      "kind": "table",
+      "expected": [
+        [
+          30279,
+          30468,
+          189
+        ]
+      ],
+      "tolerance": 0.0,
+      "note": "Arrivals use the inactive end-station relationship (USERELATIONSHIP)."
+    },
+    {
+      "name": "active_stations_jul_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Active Stations], 'Date'[Year Month Number] = 202607 ) )",
+      "kind": "scalar",
+      "expected": 1545,
+      "tolerance": 0.0,
+      "note": ""
+    },
+    {
+      "name": "avg_daily_trips_dry_2025",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Avg Daily Trips (Dry)], 'Date'[Year] = 2025 ) )",
+      "kind": "scalar",
+      "expected": 16049.011320754717,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "avg_daily_trips_wet_2025",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Avg Daily Trips (Wet)], 'Date'[Year] = 2025 ) )",
+      "kind": "scalar",
+      "expected": 11468.28,
+      "tolerance": 1e-09,
+      "note": ""
+    },
+    {
+      "name": "trips_per_day_by_temperature_band_2025",
+      "dax": "EVALUATE CALCULATETABLE ( SUMMARIZECOLUMNS ( 'Weather Daily'[Temperature Band], \"v\", [Trips per Day (by weather)] ), 'Date'[Year] = 2025 ) ORDER BY 'Weather Daily'[Temperature Band]",
+      "kind": "table",
+      "expected": [
+        [
+          "0 to 10 \u00b0C",
+          6398.985507246377
+        ],
+        [
+          "10 to 20 \u00b0C",
+          13384.888888888889
+        ],
+        [
+          "20 to 30 \u00b0C",
+          21370.778761061945
+        ],
+        [
+          "30 \u00b0C and above",
+          24320.520833333332
+        ],
+        [
+          "Below 0 \u00b0C",
+          3808.0666666666666
+        ]
+      ],
+      "tolerance": 1e-09,
+      "note": "Weather Daily filters Trips only through the measure's bridge over the shared Date table."
+    },
+    {
+      "name": "rls_south_manager_2026",
+      "dax": "EVALUATE ROW ( \"v\", CALCULATE ( [Trips], 'Date'[Year] = 2026 ) )",
+      "kind": "scalar",
+      "expected": 478940,
+      "tolerance": 0.0,
+      "note": "Run as a member of 'Area manager (dynamic)': South Side and Far South Side trips only.",
+      "impersonatedUserName": "south.manager@contoso.example"
+    }
+  ]
+}

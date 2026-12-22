@@ -1,0 +1,325 @@
+/// Fact table, one row per bike trip (transaction grain). Loaded straight from Divvy's public monthly files.
+table Trips
+
+	/// Local date the trip started (Chicago time).
+	column StartDate
+		dataType: dateTime
+		isHidden
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: StartDate
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	/// Minute of the day the trip started (0-1439). Key to Time.
+	column StartTimeKey
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: StartTimeKey
+
+	/// Trip duration in whole seconds.
+	column DurationSec
+		dataType: int64
+		isHidden
+		formatString: #,0
+		summarizeBy: sum
+		sourceColumn: DurationSec
+
+	/// Straight-line distance between two different docking stations, in km. Blank for dockless and round trips.
+	column DistanceKm
+		dataType: decimal
+		isHidden
+		formatString: #,0.000
+		summarizeBy: sum
+		sourceColumn: DistanceKm
+
+	/// Start station id, or DOCKLESS. Key to Stations (active relationship).
+	column StartStationId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: StartStationId
+
+	/// Station name as written on the trip record. Used to build Stations.
+	column StartStationName
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: StartStationName
+
+	/// End station id, or DOCKLESS. Key to Stations (inactive relationship, used with USERELATIONSHIP).
+	column EndStationId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: EndStationId
+
+	/// End station name as written on the trip record.
+	column EndStationName
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: EndStationName
+
+	/// Start latitude rounded to 3 decimals (about 110 m).
+	column StartLat
+		dataType: decimal
+		isHidden
+		formatString: 0.000
+		summarizeBy: none
+		sourceColumn: StartLat
+
+	/// Start longitude rounded to 3 decimals.
+	column StartLng
+		dataType: decimal
+		isHidden
+		formatString: 0.000
+		summarizeBy: none
+		sourceColumn: StartLng
+
+	/// End latitude rounded to 3 decimals.
+	column EndLat
+		dataType: decimal
+		isHidden
+		formatString: 0.000
+		summarizeBy: none
+		sourceColumn: EndLat
+
+	/// End longitude rounded to 3 decimals.
+	column EndLng
+		dataType: decimal
+		isHidden
+		formatString: 0.000
+		summarizeBy: none
+		sourceColumn: EndLng
+
+	/// Area where the trip started. Key to Areas; row-level security filters through it.
+	column StartAreaKey
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: StartAreaKey
+
+	/// Area where the trip ended. No relationship: measures use TREATAS (a virtual relationship).
+	column EndAreaKey
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: EndAreaKey
+
+	/// Key to the Trip Profile junk dimension.
+	column TripProfileKey
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: TripProfileKey
+
+	refreshPolicy
+		policyType: basic
+		rollingWindowGranularity: month
+		rollingWindowPeriods: 24
+		incrementalGranularity: month
+		incrementalPeriods: 2
+		sourceExpression =
+				let
+					// Partition window from the incremental refresh policy
+					FirstMonth = Date.StartOfMonth(Date.From(RangeStart)),
+					// A trip that starts late in a month can be filed in the next month's file,
+					// so the file of RangeEnd's month is read too; the date filter below keeps each trip in one partition
+					LastMonth = Date.StartOfMonth(Date.From(RangeEnd)),
+					Months = List.Generate(() => FirstMonth, each _ <= LastMonth, each Date.AddMonths(_, 1)),
+					Raw = Table.Combine(List.Transform(Months, fnReadDivvyMonth)),
+					Blanks = Table.ReplaceValue(Raw, "", null, Replacer.ReplaceValue, DivvyRawColumns),
+					Typed = Table.TransformColumnTypes(
+						Blanks,
+						{
+							{"started_at", type datetime}, {"ended_at", type datetime},
+							{"start_lat", type number}, {"start_lng", type number},
+							{"end_lat", type number}, {"end_lng", type number}
+						},
+						"en-US"
+					),
+					InRange = Table.SelectRows(Typed, each [started_at] >= RangeStart and [started_at] < RangeEnd),
+					// The same ride can appear in two monthly files
+					Deduped = Table.Distinct(InRange, {"ride_id"}),
+					WithDuration = Table.AddColumn(
+						Deduped, "DurationSec",
+						each if [ended_at] = null then null else Number.RoundDown(Duration.TotalSeconds([ended_at] - [started_at])),
+						Int64.Type
+					),
+					// Divvy's own guidance: drop trips under 60 seconds (false starts, re-docks), over 24 hours, or without an end point
+					Valid = Table.SelectRows(
+						WithDuration,
+						each [DurationSec] <> null and [DurationSec] >= 60 and [DurationSec] <= 86400
+							and [end_lat] <> null and [end_lng] <> null
+					),
+					StartDate = Table.AddColumn(Valid, "StartDate", each DateTime.Date([started_at]), type date),
+					StartTime = Table.AddColumn(StartDate, "StartTimeKey", each Time.Hour([started_at]) * 60 + Time.Minute([started_at]), Int64.Type),
+					StartLat = Table.AddColumn(StartTime, "StartLat", each Number.Round([start_lat], 3, RoundingMode.AwayFromZero), Currency.Type),
+					StartLng = Table.AddColumn(StartLat, "StartLng", each Number.Round([start_lng], 3, RoundingMode.AwayFromZero), Currency.Type),
+					EndLat = Table.AddColumn(StartLng, "EndLat", each Number.Round([end_lat], 3, RoundingMode.AwayFromZero), Currency.Type),
+					EndLng = Table.AddColumn(EndLat, "EndLng", each Number.Round([end_lng], 3, RoundingMode.AwayFromZero), Currency.Type),
+					Docking = Table.AddColumn(
+						EndLng, "DockingCode",
+						each (if [start_station_id] = null then 2 else 0) + (if [end_station_id] = null then 1 else 0),
+						Int64.Type
+					),
+					RoundTrip = Table.AddColumn(
+						Docking, "RoundTripFlag",
+						each if [start_station_id] <> null and [start_station_id] = [end_station_id] then 1 else 0,
+						Int64.Type
+					),
+					// Junk dimension key: rider type x bike type x docking pattern x round trip (32 combinations)
+					Profile = Table.AddColumn(
+						RoundTrip, "TripProfileKey",
+						each 1
+							+ (if [member_casual] = "member" then 16 else 0)
+							+ (if [rideable_type] = "electric_bike" then 8 else 0)
+							+ [DockingCode] * 2
+							+ [RoundTripFlag],
+						Int64.Type
+					),
+					// Straight-line distance, only between two different docking stations
+					Distance = Table.AddColumn(
+						Profile, "DistanceKm",
+						each if [DockingCode] = 0 and [RoundTripFlag] = 0
+							then Number.Round(fnHaversineKm([start_lat], [start_lng], [end_lat], [end_lng]), 3, RoundingMode.AwayFromZero)
+							else null,
+						Currency.Type
+					),
+					StartArea = Table.AddColumn(Distance, "StartAreaKey", each fnAreaKey([StartLat], [StartLng]), Int64.Type),
+					EndArea = Table.AddColumn(StartArea, "EndAreaKey", each fnAreaKey([EndLat], [EndLng]), Int64.Type),
+					StationIds = Table.TransformColumns(
+						EndArea,
+						{
+							{"start_station_id", each if _ = null then "DOCKLESS" else _, type text},
+							{"end_station_id", each if _ = null then "DOCKLESS" else _, type text},
+							{"start_station_name", each if _ = null then "Dockless (no station)" else _, type text},
+							{"end_station_name", each if _ = null then "Dockless (no station)" else _, type text}
+						}
+					),
+					Renamed = Table.RenameColumns(
+						StationIds,
+						{
+							{"start_station_id", "StartStationId"}, {"start_station_name", "StartStationName"},
+							{"end_station_id", "EndStationId"}, {"end_station_name", "EndStationName"}
+						}
+					),
+					Result = Table.SelectColumns(
+						Renamed,
+						{
+							"StartDate", "StartTimeKey", "DurationSec", "DistanceKm",
+							"StartStationId", "StartStationName", "EndStationId", "EndStationName",
+							"StartLat", "StartLng", "EndLat", "EndLng",
+							"StartAreaKey", "EndAreaKey", "TripProfileKey"
+						}
+					)
+				in
+					Result
+
+	partition Trips = m
+		mode: import
+		queryGroup: 'Fact tables'
+		source =
+				let
+					// Partition window from the incremental refresh policy
+					FirstMonth = Date.StartOfMonth(Date.From(RangeStart)),
+					// A trip that starts late in a month can be filed in the next month's file,
+					// so the file of RangeEnd's month is read too; the date filter below keeps each trip in one partition
+					LastMonth = Date.StartOfMonth(Date.From(RangeEnd)),
+					Months = List.Generate(() => FirstMonth, each _ <= LastMonth, each Date.AddMonths(_, 1)),
+					Raw = Table.Combine(List.Transform(Months, fnReadDivvyMonth)),
+					Blanks = Table.ReplaceValue(Raw, "", null, Replacer.ReplaceValue, DivvyRawColumns),
+					Typed = Table.TransformColumnTypes(
+						Blanks,
+						{
+							{"started_at", type datetime}, {"ended_at", type datetime},
+							{"start_lat", type number}, {"start_lng", type number},
+							{"end_lat", type number}, {"end_lng", type number}
+						},
+						"en-US"
+					),
+					InRange = Table.SelectRows(Typed, each [started_at] >= RangeStart and [started_at] < RangeEnd),
+					// The same ride can appear in two monthly files
+					Deduped = Table.Distinct(InRange, {"ride_id"}),
+					WithDuration = Table.AddColumn(
+						Deduped, "DurationSec",
+						each if [ended_at] = null then null else Number.RoundDown(Duration.TotalSeconds([ended_at] - [started_at])),
+						Int64.Type
+					),
+					// Divvy's own guidance: drop trips under 60 seconds (false starts, re-docks), over 24 hours, or without an end point
+					Valid = Table.SelectRows(
+						WithDuration,
+						each [DurationSec] <> null and [DurationSec] >= 60 and [DurationSec] <= 86400
+							and [end_lat] <> null and [end_lng] <> null
+					),
+					StartDate = Table.AddColumn(Valid, "StartDate", each DateTime.Date([started_at]), type date),
+					StartTime = Table.AddColumn(StartDate, "StartTimeKey", each Time.Hour([started_at]) * 60 + Time.Minute([started_at]), Int64.Type),
+					StartLat = Table.AddColumn(StartTime, "StartLat", each Number.Round([start_lat], 3, RoundingMode.AwayFromZero), Currency.Type),
+					StartLng = Table.AddColumn(StartLat, "StartLng", each Number.Round([start_lng], 3, RoundingMode.AwayFromZero), Currency.Type),
+					EndLat = Table.AddColumn(StartLng, "EndLat", each Number.Round([end_lat], 3, RoundingMode.AwayFromZero), Currency.Type),
+					EndLng = Table.AddColumn(EndLat, "EndLng", each Number.Round([end_lng], 3, RoundingMode.AwayFromZero), Currency.Type),
+					Docking = Table.AddColumn(
+						EndLng, "DockingCode",
+						each (if [start_station_id] = null then 2 else 0) + (if [end_station_id] = null then 1 else 0),
+						Int64.Type
+					),
+					RoundTrip = Table.AddColumn(
+						Docking, "RoundTripFlag",
+						each if [start_station_id] <> null and [start_station_id] = [end_station_id] then 1 else 0,
+						Int64.Type
+					),
+					// Junk dimension key: rider type x bike type x docking pattern x round trip (32 combinations)
+					Profile = Table.AddColumn(
+						RoundTrip, "TripProfileKey",
+						each 1
+							+ (if [member_casual] = "member" then 16 else 0)
+							+ (if [rideable_type] = "electric_bike" then 8 else 0)
+							+ [DockingCode] * 2
+							+ [RoundTripFlag],
+						Int64.Type
+					),
+					// Straight-line distance, only between two different docking stations
+					Distance = Table.AddColumn(
+						Profile, "DistanceKm",
+						each if [DockingCode] = 0 and [RoundTripFlag] = 0
+							then Number.Round(fnHaversineKm([start_lat], [start_lng], [end_lat], [end_lng]), 3, RoundingMode.AwayFromZero)
+							else null,
+						Currency.Type
+					),
+					StartArea = Table.AddColumn(Distance, "StartAreaKey", each fnAreaKey([StartLat], [StartLng]), Int64.Type),
+					EndArea = Table.AddColumn(StartArea, "EndAreaKey", each fnAreaKey([EndLat], [EndLng]), Int64.Type),
+					StationIds = Table.TransformColumns(
+						EndArea,
+						{
+							{"start_station_id", each if _ = null then "DOCKLESS" else _, type text},
+							{"end_station_id", each if _ = null then "DOCKLESS" else _, type text},
+							{"start_station_name", each if _ = null then "Dockless (no station)" else _, type text},
+							{"end_station_name", each if _ = null then "Dockless (no station)" else _, type text}
+						}
+					),
+					Renamed = Table.RenameColumns(
+						StationIds,
+						{
+							{"start_station_id", "StartStationId"}, {"start_station_name", "StartStationName"},
+							{"end_station_id", "EndStationId"}, {"end_station_name", "EndStationName"}
+						}
+					),
+					Result = Table.SelectColumns(
+						Renamed,
+						{
+							"StartDate", "StartTimeKey", "DurationSec", "DistanceKm",
+							"StartStationId", "StartStationName", "EndStationId", "EndStationName",
+							"StartLat", "StartLng", "EndLat", "EndLng",
+							"StartAreaKey", "EndAreaKey", "TripProfileKey"
+						}
+					)
+				in
+					Result
+
+	annotation PBI_ResultType = Table

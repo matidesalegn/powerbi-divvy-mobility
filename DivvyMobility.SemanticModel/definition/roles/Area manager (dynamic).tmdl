@@ -1,0 +1,7 @@
+/// Dynamic row-level security: each signed-in user sees the areas listed for them in Area Access.
+role 'Area manager (dynamic)'
+	modelPermission: read
+
+	tablePermission Areas = Areas[AreaKey] IN CALCULATETABLE ( VALUES ( 'Area Access'[AreaKey] ), 'Area Access'[UserPrincipalName] = USERPRINCIPALNAME () )
+
+	tablePermission 'Area Access' = 'Area Access'[UserPrincipalName] = USERPRINCIPALNAME ()

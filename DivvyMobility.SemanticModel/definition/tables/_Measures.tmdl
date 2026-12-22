@@ -1,0 +1,496 @@
+/// Home of all measures (the model layer). Visuals hold no logic of their own.
+table _Measures
+
+	/// Number of trips in the current filter context. The base measure most others build on.
+	measure Trips = COUNTROWS ( Trips )
+		formatString: #,0
+		displayFolder: 1 Volume
+
+	/// Average trips per calendar day that has trips (days without data are ignored).
+	measure 'Trips per Day' = AVERAGEX ( VALUES ( 'Date'[Date] ), [Trips] )
+		formatString: #,0
+		displayFolder: 1 Volume
+
+	/// Total riding time in hours.
+	measure 'Ride Hours' = DIVIDE ( SUM ( Trips[DurationSec] ), 3600 )
+		formatString: #,0
+		displayFolder: 1 Volume
+
+	/// Share of trips made by annual members, keeping every other filter.
+	measure 'Member Share %' =
+			DIVIDE (
+				CALCULATE ( [Trips], 'Trip Profile'[Rider Type] = "Member" ),
+				CALCULATE ( [Trips], REMOVEFILTERS ( 'Trip Profile'[Rider Type] ) )
+			)
+		formatString: 0.0%
+		displayFolder: 1 Volume
+
+	/// Share of trips on electric bikes.
+	measure 'E-bike Share %' =
+			DIVIDE (
+				CALCULATE ( [Trips], 'Trip Profile'[Bike Type] = "Electric" ),
+				CALCULATE ( [Trips], REMOVEFILTERS ( 'Trip Profile'[Bike Type] ) )
+			)
+		formatString: 0.0%
+		displayFolder: 1 Volume
+
+	/// Share of trips that ended away from a docking station (e-bikes parked on the street).
+	measure 'Dockless End Share %' =
+			DIVIDE (
+				CALCULATE ( [Trips], 'Trip Profile'[Ends at Station] = "No" ),
+				CALCULATE ( [Trips], REMOVEFILTERS ( 'Trip Profile'[Ends at Station] ) )
+			)
+		formatString: 0.0%
+		displayFolder: 1 Volume
+
+	/// Share of trips that returned to the station they started from.
+	measure 'Round Trip Share %' =
+			DIVIDE (
+				CALCULATE ( [Trips], 'Trip Profile'[Round Trip] = "Round trip" ),
+				CALCULATE ( [Trips], REMOVEFILTERS ( 'Trip Profile'[Round Trip] ) )
+			)
+		formatString: 0.0%
+		displayFolder: 1 Volume
+
+	/// Mean trip duration in minutes.
+	measure 'Avg Duration (min)' = DIVIDE ( SUM ( Trips[DurationSec] ), [Trips] ) / 60
+		formatString: 0.0
+		displayFolder: 2 Duration and distance
+
+	/// Median trip duration in minutes (less affected by very long trips than the mean).
+	measure 'Median Duration (min)' = MEDIAN ( Trips[DurationSec] ) / 60
+		formatString: 0.0
+		displayFolder: 2 Duration and distance
+
+	/// 90th percentile of trip duration in minutes.
+	measure 'P90 Duration (min)' = PERCENTILE.INC ( Trips[DurationSec], 0.9 ) / 60
+		formatString: 0.0
+		displayFolder: 2 Duration and distance
+
+	/// Mean straight-line distance between two different docking stations, in km.
+	measure 'Avg Distance (km)' = AVERAGE ( Trips[DistanceKm] )
+		formatString: 0.00
+		displayFolder: 2 Duration and distance
+
+	/// Straight-line speed of station-to-station trips (distance over riding time), in km/h.
+	measure 'Avg Speed (km/h)' =
+			CALCULATE (
+				DIVIDE ( SUM ( Trips[DistanceKm] ), SUM ( Trips[DurationSec] ) / 3600 ),
+				NOT ISBLANK ( Trips[DistanceKm] )
+			)
+		formatString: 0.0
+		displayFolder: 2 Duration and distance
+
+	/// Last date with trip data, ignoring all filters. Time intelligence stops here so that
+	/// comparisons never set a partial period against a full one.
+	measure 'Last Data Date' = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+		formatString: d mmm yyyy
+		displayFolder: 3 Time intelligence
+
+	/// Trips in the same period one year earlier, limited to the days that have data this year
+	/// (a comparable prior year: Jan-Nov 2026 is compared with Jan-Nov 2025, not with all of 2025).
+	measure 'Trips PY' =
+			VAR LastDate = [Last Data Date]
+			VAR DatesWithData =
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+			RETURN
+				IF (
+					MIN ( 'Date'[Date] ) <= LastDate,
+					CALCULATE ( [Trips], SAMEPERIODLASTYEAR ( DatesWithData ) )
+				)
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Change against the comparable prior year.
+	measure 'Trips YoY %' =
+			VAR Cur = [Trips]
+			VAR Prev = [Trips PY]
+			RETURN
+				IF ( NOT ISBLANK ( Cur ) && NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 3 Time intelligence
+
+	/// Year to date, up to the last day with data.
+	measure 'Trips YTD' =
+			VAR LastDate = [Last Data Date]
+			RETURN
+				IF (
+					MIN ( 'Date'[Date] ) <= LastDate,
+					CALCULATE ( [Trips], DATESYTD ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+				)
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Prior year to date, cut at the same day of the year as the last day with data.
+	measure 'Trips PY YTD' =
+			VAR LastDate = [Last Data Date]
+			VAR DatesWithData =
+				CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+			RETURN
+				IF (
+					MIN ( 'Date'[Date] ) <= LastDate,
+					CALCULATE ( [Trips], DATESYTD ( SAMEPERIODLASTYEAR ( DatesWithData ) ) )
+				)
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Year-to-date change against the prior year to date.
+	measure 'Trips YTD YoY %' = DIVIDE ( [Trips YTD] - [Trips PY YTD], [Trips PY YTD] )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 3 Time intelligence
+
+	/// Month to date.
+	measure 'Trips MTD' = CALCULATE ( [Trips], DATESMTD ( 'Date'[Date] ) )
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Trips 364 days earlier: the same weekday last year, which suits a weekly pattern better than the same date.
+	measure 'Trips Same Weekday LY' = CALCULATE ( [Trips], DATEADD ( 'Date'[Date], -364, DAY ) )
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Average daily trips over the 7 days ending on the last date in context.
+	measure 'Trips 7-Day Avg' =
+			VAR D = MAX ( 'Date'[Date] )
+			RETURN
+				IF ( D <= [Last Data Date], AVERAGEX ( DATESINPERIOD ( 'Date'[Date], D, -7, DAY ), [Trips] ) )
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Trips in the 28 days ending on the last date in context.
+	measure 'Trips Rolling 28 Days' =
+			VAR D = MAX ( 'Date'[Date] )
+			RETURN
+				IF ( D <= [Last Data Date], CALCULATE ( [Trips], DATESINPERIOD ( 'Date'[Date], D, -28, DAY ) ) )
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Running total of trips across the selected dates.
+	measure 'Trips Running Total' =
+			VAR D = MAX ( 'Date'[Date] )
+			RETURN
+				IF (
+					D <= [Last Data Date],
+					CALCULATE ( [Trips], FILTER ( ALLSELECTED ( 'Date'[Date] ), 'Date'[Date] <= D ) )
+				)
+		formatString: #,0
+		displayFolder: 3 Time intelligence
+
+	/// Change against the previous month, using the OFFSET window function over the months in the visual.
+	measure 'Trips MoM %' =
+			IF (
+				HASONEVALUE ( 'Date'[Year Month Number] ),
+				VAR Prev =
+					CALCULATE (
+						[Trips],
+						OFFSET (
+							-1,
+							ALLSELECTED ( 'Date'[Year Month], 'Date'[Year Month Number] ),
+							ORDERBY ( 'Date'[Year Month Number], ASC )
+						)
+					)
+				RETURN
+					DIVIDE ( [Trips] - Prev, Prev )
+			)
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 3 Time intelligence
+
+	/// Trips that started at the station in context (the active relationship).
+	measure Departures = [Trips]
+		formatString: #,0
+		displayFolder: 4 Stations
+
+	/// Trips that ended at the station in context: switches to the inactive relationship
+	/// on Trips[EndStationId] for this one calculation (a role-playing dimension).
+	measure Arrivals = CALCULATE ( [Trips], USERELATIONSHIP ( Trips[EndStationId], Stations[StationId] ) )
+		formatString: #,0
+		displayFolder: 4 Stations
+
+	/// Arrivals minus departures. Positive: bikes pile up at the station; negative: it runs empty.
+	measure 'Net Flow' = [Arrivals] - [Departures]
+		formatString: +#,0;-#,0;0
+		displayFolder: 4 Stations
+
+	/// Net flow as a share of all trips touching the station.
+	measure 'Imbalance %' = DIVIDE ( [Net Flow], [Arrivals] + [Departures] )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 4 Stations
+
+	/// Rank of the station by departures among the stations in the visual (RANK window function).
+	measure 'Station Rank' =
+			IF (
+				HASONEVALUE ( Stations[Station Label] ),
+				RANK ( DENSE, ALLSELECTED ( Stations[Station Label] ), ORDERBY ( [Departures], DESC ) )
+			)
+		formatString: 0
+		displayFolder: 4 Stations
+
+	/// Share of station departures made at the 10 busiest docking stations.
+	measure 'Top 10 Station Share %' =
+			VAR Docked =
+				CALCULATETABLE ( VALUES ( Stations[StationId] ), KEEPFILTERS ( Stations[Station Type] = "Docking station" ) )
+			VAR Top10 = TOPN ( 10, Docked, [Departures], DESC )
+			RETURN
+				DIVIDE ( CALCULATE ( [Departures], Top10 ), CALCULATE ( [Departures], Docked ) )
+		formatString: 0.0%
+		displayFolder: 4 Stations
+
+	/// Trips that ended in the area in context. Areas carries row-level security, where
+	/// USERELATIONSHIP is not allowed, so the end area is reached with TREATAS (a virtual relationship).
+	measure 'Trips Ending in Area' =
+			CALCULATE (
+				[Trips],
+				TREATAS ( VALUES ( Areas[AreaKey] ), Trips[EndAreaKey] ),
+				REMOVEFILTERS ( Areas )
+			)
+		formatString: #,0
+		displayFolder: 4 Stations
+
+	/// Docking stations with at least one departure in the period (from the factless table).
+	measure 'Active Stations' = DISTINCTCOUNT ( 'Station Active Days'[StationId] )
+		formatString: #,0
+		displayFolder: 4 Stations
+
+	/// Station-days with at least one departure.
+	measure 'Active Station Days' = COUNTROWS ( 'Station Active Days' )
+		formatString: #,0
+		displayFolder: 4 Stations
+
+	/// Departures from docking stations per active station-day.
+	measure 'Trips per Active Station Day' =
+			DIVIDE (
+				CALCULATE ( [Departures], KEEPFILTERS ( Stations[Station Type] = "Docking station" ) ),
+				[Active Station Days]
+			)
+		formatString: 0.0
+		displayFolder: 4 Stations
+
+	/// Longitude of the station in context, for the scatter-chart station map.
+	measure 'Station Longitude' = SELECTEDVALUE ( Stations[Longitude] )
+		formatString: 0.0000
+		displayFolder: 4 Stations
+
+	/// Latitude of the station in context, for the scatter-chart station map.
+	measure 'Station Latitude' = SELECTEDVALUE ( Stations[Latitude] )
+		formatString: 0.0000
+		displayFolder: 4 Stations
+
+	/// Average trips per day for days whose weather matches the weather category in context.
+	/// Weather Daily cannot filter Trips directly (both are fact tables), so each date is kept
+	/// when its weather row matches the category on the axis: a bridge through the shared Date table.
+	measure 'Trips per Day (by weather)' =
+			AVERAGEX (
+				FILTER (
+					VALUES ( 'Date'[Date] ),
+					NOT ISEMPTY ( CALCULATETABLE ( 'Weather Daily' ) )
+				),
+				[Trips]
+			)
+		formatString: #,0
+		displayFolder: 5 Weather
+
+	/// Average daily high at O'Hare.
+	measure 'Avg Max Temp (°C)' = AVERAGE ( 'Weather Daily'[Max Temp (°C)] )
+		formatString: 0.0
+		displayFolder: 5 Weather
+
+	/// Total precipitation at O'Hare.
+	measure 'Precipitation (mm)' = SUM ( 'Weather Daily'[Precipitation (mm)] )
+		formatString: #,0
+		displayFolder: 5 Weather
+
+	/// Days with 1 mm of rain or snow or more.
+	measure 'Wet Days' = CALCULATE ( COUNTROWS ( 'Weather Daily' ), 'Weather Daily'[Day Type] IN { "Wet", "Snow" } )
+		formatString: 0
+		displayFolder: 5 Weather
+
+	/// Average trips per day on dry days. Weather is another fact table, so the day type is read
+	/// for each date through the shared Date dimension (context transition per date).
+	measure 'Avg Daily Trips (Dry)' =
+			AVERAGEX (
+				FILTER ( VALUES ( 'Date'[Date] ), CALCULATE ( SELECTEDVALUE ( 'Weather Daily'[Day Type] ) ) = "Dry" ),
+				[Trips]
+			)
+		formatString: #,0
+		displayFolder: 5 Weather
+
+	/// Average trips per day on days with rain or snow.
+	measure 'Avg Daily Trips (Wet)' =
+			AVERAGEX (
+				FILTER ( VALUES ( 'Date'[Date] ), CALCULATE ( SELECTEDVALUE ( 'Weather Daily'[Day Type] ) ) IN { "Wet", "Snow" } ),
+				[Trips]
+			)
+		formatString: #,0
+		displayFolder: 5 Weather
+
+	/// How much lower daily trips are on wet days than on dry days.
+	measure 'Wet Day Effect %' = DIVIDE ( [Avg Daily Trips (Wet)] - [Avg Daily Trips (Dry)], [Avg Daily Trips (Dry)] )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 5 Weather
+
+	/// Pearson correlation between the daily high temperature and daily trips, over the days in context.
+	measure 'Temp-Trips Correlation' =
+			VAR Days =
+				FILTER (
+					ADDCOLUMNS (
+						VALUES ( 'Date'[Date] ),
+						"@x", CALCULATE ( AVERAGE ( 'Weather Daily'[Max Temp (°C)] ) ),
+						"@y", [Trips]
+					),
+					NOT ISBLANK ( [@x] ) && NOT ISBLANK ( [@y] )
+				)
+			VAR MeanX = AVERAGEX ( Days, [@x] )
+			VAR MeanY = AVERAGEX ( Days, [@y] )
+			VAR Cov = SUMX ( Days, ( [@x] - MeanX ) * ( [@y] - MeanY ) )
+			VAR SumSqX = SUMX ( Days, ( [@x] - MeanX ) ^ 2 )
+			VAR SumSqY = SUMX ( Days, ( [@y] - MeanY ) ^ 2 )
+			RETURN
+				IF ( COUNTROWS ( Days ) >= 3, DIVIDE ( Cov, SQRT ( SumSqX * SumSqY ) ) )
+		formatString: 0.00
+		displayFolder: 5 Weather
+
+	/// "Jan 2025 - Nov 2026" for the trips in context.
+	measure 'Period Label' =
+			VAR FirstDay = CALCULATE ( MIN ( Trips[StartDate] ) )
+			VAR LastDay = CALCULATE ( MAX ( Trips[StartDate] ) )
+			RETURN
+				IF (
+					NOT ISBLANK ( FirstDay ),
+					FORMAT ( FirstDay, "mmm yyyy", "en-US" ) & " – " & FORMAT ( LastDay, "mmm yyyy", "en-US" ),
+					"No trips in the selection"
+				)
+		displayFolder: 6 Labels
+
+	/// Data freshness line for the report header.
+	measure 'Data As Of' =
+			"Trips through " & FORMAT ( [Last Data Date], "d mmm yyyy", "en-US" )
+				& "  ·  refreshed " & FORMAT ( MAX ( 'Refresh Info'[Refreshed UTC] ), "d mmm yyyy hh:nn", "en-US" ) & " UTC"
+		displayFolder: 6 Labels
+
+	/// Plain-language summary of the slicer selections.
+	measure 'Selection Label' =
+			VAR Riders = IF ( ISFILTERED ( 'Trip Profile'[Rider Type] ), CONCATENATEX ( VALUES ( 'Trip Profile'[Rider Type] ), 'Trip Profile'[Rider Type], " & " ), "All riders" )
+			VAR Bikes = IF ( ISFILTERED ( 'Trip Profile'[Bike Type] ), CONCATENATEX ( VALUES ( 'Trip Profile'[Bike Type] ), 'Trip Profile'[Bike Type] & " bikes", " & " ), "all bikes" )
+			VAR AreasText = IF ( ISFILTERED ( Areas[Area] ), CONCATENATEX ( VALUES ( Areas[Area] ), Areas[Area], ", " ), "all areas" )
+			RETURN
+				Riders & "  ·  " & Bikes & "  ·  " & AreasText
+		displayFolder: 6 Labels
+
+	/// One-sentence insight for the overview page.
+	measure 'Overview Insight' =
+			VAR BusiestHour =
+				MAXX ( TOPN ( 1, ADDCOLUMNS ( VALUES ( 'Time'[Hour] ), "@t", [Trips] ), [@t], DESC ), 'Time'[Hour] )
+			RETURN
+				"Members made " & FORMAT ( [Member Share %], "0%" ) & " of trips and e-bikes "
+					& FORMAT ( [E-bike Share %], "0%" ) & ". The busiest hour starts at "
+					& FORMAT ( BusiestHour, "00" ) & ":00, and a wet day has "
+					& FORMAT ( ABS ( [Wet Day Effect %] ), "0%" ) & " fewer trips than a dry one."
+		displayFolder: 6 Labels
+
+	/// KPI card: trips, change against the comparable prior year, monthly sparkline.
+	measure 'KPI Trips' =
+			Svg.KpiCard (
+				"Trips",
+				FORMAT ( [Trips], "#,0" ),
+				[Trips YoY %],
+				"vs last year",
+				Svg.SparkPoints ( 'Date'[Year Month Number], [Trips], 210, 34 ),
+				"#1F6FEB"
+			)
+		displayFolder: 7 Visuals (SVG)
+		dataCategory: ImageUrl
+
+	/// KPI card: ride hours.
+	measure 'KPI Ride Hours' =
+			VAR LastDate = [Last Data Date]
+			VAR Cur = [Ride Hours]
+			VAR Prev = CALCULATE ( [Ride Hours], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+			RETURN
+				Svg.KpiCard (
+					"Ride hours",
+					FORMAT ( Cur, "#,0" ),
+					IF ( NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) ),
+					"vs last year",
+					Svg.SparkPoints ( 'Date'[Year Month Number], [Ride Hours], 210, 34 ),
+					"#0EA5A4"
+				)
+		displayFolder: 7 Visuals (SVG)
+		dataCategory: ImageUrl
+
+	/// KPI card: median trip duration.
+	measure 'KPI Median Duration' =
+			VAR LastDate = [Last Data Date]
+			VAR Cur = [Median Duration (min)]
+			VAR Prev = CALCULATE ( [Median Duration (min)], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+			RETURN
+				Svg.KpiCard (
+					"Median trip (min)",
+					FORMAT ( Cur, "0.0" ),
+					IF ( NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) ),
+					"vs last year",
+					Svg.SparkPoints ( 'Date'[Year Month Number], [Median Duration (min)], 210, 34 ),
+					"#8B5CF6"
+				)
+		displayFolder: 7 Visuals (SVG)
+		dataCategory: ImageUrl
+
+	/// KPI card: member share, change shown in percentage points.
+	measure 'KPI Member Share' =
+			VAR LastDate = [Last Data Date]
+			VAR Cur = [Member Share %]
+			VAR Prev = CALCULATE ( [Member Share %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+			RETURN
+				Svg.KpiCard (
+					"Member share",
+					FORMAT ( Cur, "0.0%" ),
+					IF ( NOT ISBLANK ( Prev ), Cur - Prev ),
+					"pts vs last year",
+					Svg.SparkPoints ( 'Date'[Year Month Number], [Member Share %], 210, 34 ),
+					"#F59E0B"
+				)
+		displayFolder: 7 Visuals (SVG)
+		dataCategory: ImageUrl
+
+	/// KPI card: e-bike share, change shown in percentage points.
+	measure 'KPI E-bike Share' =
+			VAR LastDate = [Last Data Date]
+			VAR Cur = [E-bike Share %]
+			VAR Prev = CALCULATE ( [E-bike Share %], SAMEPERIODLASTYEAR ( CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) ) ) )
+			RETURN
+				Svg.KpiCard (
+					"E-bike share",
+					FORMAT ( Cur, "0.0%" ),
+					IF ( NOT ISBLANK ( Prev ), Cur - Prev ),
+					"pts vs last year",
+					Svg.SparkPoints ( 'Date'[Year Month Number], [E-bike Share %], 210, 34 ),
+					"#E11D48"
+				)
+		displayFolder: 7 Visuals (SVG)
+		dataCategory: ImageUrl
+
+	/// In-cell bar for departures, scaled to the busiest station in the visual.
+	measure 'Bar Departures' =
+			VAR MaxDep = MAXX ( ALLSELECTED ( Stations[Station Label] ), [Departures] )
+			RETURN
+				Svg.Bar ( [Departures], MaxDep, "#1F6FEB", FORMAT ( [Departures], "#,0" ) )
+		displayFolder: 7 Visuals (SVG)
+		dataCategory: ImageUrl
+
+	/// In-cell diverging bar for net flow.
+	measure 'Bar Net Flow' =
+			VAR MaxAbs = MAXX ( ALLSELECTED ( Stations[Station Label] ), ABS ( [Net Flow] ) )
+			RETURN
+				Svg.DivergingBar ( [Net Flow], MaxAbs, FORMAT ( [Net Flow], "+#,0;-#,0;0" ) )
+		displayFolder: 7 Visuals (SVG)
+		dataCategory: ImageUrl
+
+	column Placeholder
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: [Placeholder]
+
+	partition _Measures = calculated
+		mode: import
+		source = ROW ( "Placeholder", "" )
+

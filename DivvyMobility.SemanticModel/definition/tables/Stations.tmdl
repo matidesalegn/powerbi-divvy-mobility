@@ -1,0 +1,138 @@
+/// Station dimension, extracted from the fact ("a dimension hidden in the fact"): Divvy publishes no
+/// station list with the trip files, so the stations come from the start and end columns of Trips.
+/// The name is the one used on most trips, and the position is the average of the rounded trip coordinates.
+/// Role-playing: Trips[StartStationId] is the active relationship, Trips[EndStationId] the inactive one.
+/// Built with GROUPBY and CURRENTGROUP (no context transition), so it does not depend on its own relationships.
+table Stations
+
+	column StationId
+		dataType: string
+		isHidden
+		isKey
+		summarizeBy: none
+		sourceColumn: [StationId]
+
+	column Station
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [Station]
+
+	/// Station name plus id; unique, because a few names are used by more than one station.
+	column 'Station Label'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [Station Label]
+
+	column 'Station Type'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [Station Type]
+
+	column Latitude
+		dataType: decimal
+		formatString: 0.0000
+		dataCategory: Latitude
+		summarizeBy: none
+		sourceColumn: [Latitude]
+
+	column Longitude
+		dataType: decimal
+		formatString: 0.0000
+		dataCategory: Longitude
+		summarizeBy: none
+		sourceColumn: [Longitude]
+
+	/// Area of the station's average position (an attribute here, not a relationship, to keep a star and not a snowflake).
+	column 'Station Area'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [Station Area]
+
+	column 'Trip Records'
+		dataType: int64
+		isHidden
+		formatString: #,0
+		summarizeBy: none
+		sourceColumn: [Trip Records]
+
+	partition Stations = calculated
+		mode: import
+		source = ```
+				VAR StartSide =
+					SELECTCOLUMNS (
+						GROUPBY (
+							Trips,
+							Trips[StartStationId],
+							Trips[StartStationName],
+							"@Rides", COUNTX ( CURRENTGROUP (), 1 ),
+							"@LatSum", SUMX ( CURRENTGROUP (), Trips[StartLat] ),
+							"@LngSum", SUMX ( CURRENTGROUP (), Trips[StartLng] )
+						),
+						"StationId", Trips[StartStationId],
+						"StationName", Trips[StartStationName],
+						"Rides", [@Rides],
+						"LatSum", [@LatSum],
+						"LngSum", [@LngSum]
+					)
+				VAR EndSide =
+					SELECTCOLUMNS (
+						GROUPBY (
+							Trips,
+							Trips[EndStationId],
+							Trips[EndStationName],
+							"@Rides", COUNTX ( CURRENTGROUP (), 1 ),
+							"@LatSum", SUMX ( CURRENTGROUP (), Trips[EndLat] ),
+							"@LngSum", SUMX ( CURRENTGROUP (), Trips[EndLng] )
+						),
+						"StationId", Trips[EndStationId],
+						"StationName", Trips[EndStationName],
+						"Rides", [@Rides],
+						"LatSum", [@LatSum],
+						"LngSum", [@LngSum]
+					)
+				VAR ByName =
+					GROUPBY (
+						UNION ( StartSide, EndSide ),
+						[StationId],
+						[StationName],
+						"@Rides", SUMX ( CURRENTGROUP (), [Rides] ),
+						"@LatSum", SUMX ( CURRENTGROUP (), [LatSum] ),
+						"@LngSum", SUMX ( CURRENTGROUP (), [LngSum] )
+					)
+				VAR ById =
+					GROUPBY (
+						ByName,
+						[StationId],
+						"@Total", SUMX ( CURRENTGROUP (), [@Rides] ),
+						"@Top", MAXX ( CURRENTGROUP (), [@Rides] ),
+						"@LatSum", SUMX ( CURRENTGROUP (), [@LatSum] ),
+						"@LngSum", SUMX ( CURRENTGROUP (), [@LngSum] )
+					)
+				RETURN
+					SELECTCOLUMNS (
+						ById,
+						"StationId", [StationId],
+						"Station",
+							VAR Id = [StationId]
+							VAR TopRides = [@Top]
+							RETURN MAXX ( FILTER ( ByName, [StationId] = Id && [@Rides] = TopRides ), [StationName] ),
+						"Station Label",
+							VAR Id = [StationId]
+							VAR TopRides = [@Top]
+							VAR Name = MAXX ( FILTER ( ByName, [StationId] = Id && [@Rides] = TopRides ), [StationName] )
+							RETURN IF ( Id = "DOCKLESS", Name, Name & " (" & Id & ")" ),
+						"Station Type", IF ( [StationId] = "DOCKLESS", "Dockless", "Docking station" ),
+						"Latitude", IF ( [StationId] <> "DOCKLESS", ROUND ( DIVIDE ( [@LatSum], [@Total] ), 4 ) ),
+						"Longitude", IF ( [StationId] <> "DOCKLESS", ROUND ( DIVIDE ( [@LngSum], [@Total] ), 4 ) ),
+						"Station Area",
+							IF (
+								[StationId] = "DOCKLESS",
+								"Dockless",
+								Geo.AreaName ( Geo.AreaKey ( ROUND ( DIVIDE ( [@LatSum], [@Total] ), 3 ), ROUND ( DIVIDE ( [@LngSum], [@Total] ), 3 ) ) )
+							),
+						"Trip Records", [@Total]
+					)
+				```
+
+	annotation PBI_Id = stations
+

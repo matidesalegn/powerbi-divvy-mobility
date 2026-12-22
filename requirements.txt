@@ -1,0 +1,5 @@
+duckdb==1.4.3
+pbi_parsers==0.9.5
+jsonschema==4.25.1
+cairosvg==2.8.2
+pytest==8.4.2

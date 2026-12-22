@@ -1,0 +1,87 @@
+/// Junk dimension: four low-cardinality flags (rider type, bike type, docking pattern, round trip)
+/// combined into one 32-row table, so the fact carries one small key instead of four text columns.
+table 'Trip Profile'
+
+	column TripProfileKey
+		dataType: int64
+		isHidden
+		isKey
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: TripProfileKey
+
+	column 'Rider Type'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Rider Type
+
+	column 'Bike Type'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Bike Type
+
+	column 'Docking Pattern'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Docking Pattern
+		sortByColumn: 'Docking Code'
+
+	column 'Docking Code'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Docking Code
+
+	column 'Starts at Station'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Starts at Station
+
+	column 'Ends at Station'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Ends at Station
+
+	column 'Round Trip'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Round Trip
+
+	column 'Is Possible'
+		dataType: boolean
+		isHidden
+		summarizeBy: none
+		sourceColumn: Is Possible
+
+	partition 'Trip Profile' = m
+		mode: import
+		queryGroup: Dimensions
+		source =
+				let
+					// Same key formula as the Trips query: 1 + rider*16 + bike*8 + docking*2 + roundTrip
+					Rows = List.Combine(
+						List.Transform({0, 1}, (r) =>
+							List.Combine(List.Transform({0, 1}, (b) =>
+								List.Combine(List.Transform({0..3}, (d) =>
+									List.Transform({0, 1}, (t) => {1 + r * 16 + b * 8 + d * 2 + t, r, b, d, t})
+								))
+							))
+						)
+					),
+					Base = #table(type table [TripProfileKey = Int64.Type, R = Int64.Type, B = Int64.Type, #"Docking Code" = Int64.Type, T = Int64.Type], Rows),
+					Rider = Table.AddColumn(Base, "Rider Type", each if [R] = 1 then "Member" else "Casual", type text),
+					Bike = Table.AddColumn(Rider, "Bike Type", each if [B] = 1 then "Electric" else "Classic", type text),
+					Pattern = Table.AddColumn(Bike, "Docking Pattern", each
+						{"Station to station", "Station to dockless", "Dockless to station", "Dockless to dockless"}{[Docking Code]}, type text),
+					StartsAt = Table.AddColumn(Pattern, "Starts at Station", each if [Docking Code] < 2 then "Yes" else "No", type text),
+					EndsAt = Table.AddColumn(StartsAt, "Ends at Station", each if Number.Mod([Docking Code], 2) = 0 then "Yes" else "No", type text),
+					Round = Table.AddColumn(EndsAt, "Round Trip", each if [T] = 1 then "Round trip" else "One way", type text),
+					// Classic bikes always dock; a round trip needs a station at both ends
+					Possible = Table.AddColumn(Round, "Is Possible", each not ([B] = 0 and [Docking Code] > 0) and not ([T] = 1 and [Docking Code] > 0), type logical),
+					Result = Table.RemoveColumns(Possible, {"R", "B", "T"})
+				in
+					Result
+
+	annotation PBI_ResultType = Table
+

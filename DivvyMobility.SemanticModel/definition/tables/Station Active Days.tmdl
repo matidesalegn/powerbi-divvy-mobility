@@ -1,0 +1,41 @@
+/// Factless fact table: one row per station per day on which at least one trip started there.
+/// It records an event (a station was in use) with no numeric measure; counting rows answers
+/// "how many stations were active" and "trips per active station day".
+table 'Station Active Days'
+
+	column StationId
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: [StationId]
+
+	column Date
+		dataType: dateTime
+		isHidden
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: [Date]
+
+	column AreaKey
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: [AreaKey]
+
+	partition 'Station Active Days' = calculated
+		mode: import
+		source = ```
+				SELECTCOLUMNS (
+					GROUPBY (
+						FILTER ( Trips, Trips[StartStationId] <> "DOCKLESS" ),
+						Trips[StartStationId],
+						Trips[StartDate],
+						"@Area", MINX ( CURRENTGROUP (), Trips[StartAreaKey] )
+					),
+					"StationId", Trips[StartStationId],
+					"Date", Trips[StartDate],
+					"AreaKey", [@Area]
+				)
+				```
+

@@ -1,0 +1,50 @@
+/// Trip start date (active)
+relationship 98317394-3719-5c9c-bde3-6527b6163bc9
+	fromColumn: Trips.StartDate
+	toColumn: Date.Date
+
+/// Trip start time of day
+relationship 2b47a014-6cb2-5f70-8700-196512167392
+	fromColumn: Trips.StartTimeKey
+	toColumn: Time.TimeKey
+
+/// Start station: active role
+relationship dd719ae2-70c7-57d3-badf-b376a9c235d1
+	fromColumn: Trips.StartStationId
+	toColumn: Stations.StationId
+
+/// End station: inactive role, used with USERELATIONSHIP
+relationship 3bf84519-41f6-531b-a116-5d2a346f20d2
+	isActive: false
+	fromColumn: Trips.EndStationId
+	toColumn: Stations.StationId
+
+/// Start area: row-level security flows through here
+relationship 288e0e02-df78-5479-ab1a-a164bcc52fb4
+	fromColumn: Trips.StartAreaKey
+	toColumn: Areas.AreaKey
+
+/// Junk dimension
+relationship 740d1695-5d25-580c-a147-b6c5b7e42c4e
+	fromColumn: Trips.TripProfileKey
+	toColumn: 'Trip Profile'.TripProfileKey
+
+/// Second fact on the shared Date dimension
+relationship 7f3e5395-295e-51e2-ac00-c5075e25580c
+	fromColumn: 'Weather Daily'.Date
+	toColumn: Date.Date
+
+/// Factless fact on the shared Stations dimension
+relationship 1283592b-cd7b-5fba-ae70-6f6c48f0a56f
+	fromColumn: 'Station Active Days'.StationId
+	toColumn: Stations.StationId
+
+/// Factless fact on the shared Date dimension
+relationship 9b4169aa-8cab-5864-9cb2-49389d86bf20
+	fromColumn: 'Station Active Days'.Date
+	toColumn: Date.Date
+
+/// Factless fact on the shared Areas dimension
+relationship af0dacd9-0bea-5efd-8e9e-f05d328f120c
+	fromColumn: 'Station Active Days'.AreaKey
+	toColumn: Areas.AreaKey

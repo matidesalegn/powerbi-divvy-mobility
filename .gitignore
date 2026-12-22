@@ -1,0 +1,10 @@
+data/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.env
+# Power BI Desktop local state (never committed)
+**/.pbi/localSettings.json
+**/.pbi/cache.abf

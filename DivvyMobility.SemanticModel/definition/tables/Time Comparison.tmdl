@@ -1,0 +1,87 @@
+/// Calculation group: applies one time comparison to any measure on a visual, instead of
+/// writing PY, YoY and YTD versions of every measure. Text measures pass through unchanged.
+table 'Time Comparison'
+
+	calculationGroup
+		precedence: 10
+
+		calculationItem Actual = SELECTEDMEASURE ()
+
+		calculationItem 'Prior Year' =
+				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				VAR DatesWithData = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+				RETURN
+					IF (
+						ISNUMERIC ( SELECTEDMEASURE () ),
+						IF ( MIN ( 'Date'[Date] ) <= LastDate, CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( DatesWithData ) ) ),
+						SELECTEDMEASURE ()
+					)
+
+		calculationItem YoY =
+				IF (
+					ISNUMERIC ( SELECTEDMEASURE () ),
+					VAR Cur = SELECTEDMEASURE ()
+					VAR Prev = CALCULATE ( SELECTEDMEASURE (), 'Time Comparison'[Comparison] = "Prior Year" )
+					RETURN IF ( NOT ISBLANK ( Prev ), Cur - Prev ),
+					SELECTEDMEASURE ()
+				)
+
+		calculationItem 'YoY %' =
+				IF (
+					ISNUMERIC ( SELECTEDMEASURE () ),
+					VAR Cur = SELECTEDMEASURE ()
+					VAR Prev = CALCULATE ( SELECTEDMEASURE (), 'Time Comparison'[Comparison] = "Prior Year" )
+					RETURN IF ( NOT ISBLANK ( Prev ), DIVIDE ( Cur - Prev, Prev ) ),
+					SELECTEDMEASURE ()
+				)
+
+			formatStringDefinition = IF ( ISNUMERIC ( SELECTEDMEASURE () ), "+0.0%;-0.0%;0.0%", SELECTEDMEASUREFORMATSTRING () )
+
+		calculationItem YTD =
+				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				RETURN
+					IF (
+						ISNUMERIC ( SELECTEDMEASURE () ),
+						IF (
+							MIN ( 'Date'[Date] ) <= LastDate,
+							CALCULATE ( SELECTEDMEASURE (), DATESYTD ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+						),
+						SELECTEDMEASURE ()
+					)
+
+		calculationItem 'Prior YTD' =
+				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				VAR DatesWithData = CALCULATETABLE ( VALUES ( 'Date'[Date] ), KEEPFILTERS ( 'Date'[Date] <= LastDate ) )
+				RETURN
+					IF (
+						ISNUMERIC ( SELECTEDMEASURE () ),
+						IF (
+							MIN ( 'Date'[Date] ) <= LastDate,
+							CALCULATE ( SELECTEDMEASURE (), DATESYTD ( SAMEPERIODLASTYEAR ( DatesWithData ) ) )
+						),
+						SELECTEDMEASURE ()
+					)
+
+		calculationItem 'Rolling 28 Days' =
+				VAR LastDate = CALCULATE ( MAX ( Trips[StartDate] ), REMOVEFILTERS () )
+				VAR D = MAX ( 'Date'[Date] )
+				RETURN
+					IF (
+						ISNUMERIC ( SELECTEDMEASURE () ),
+						IF ( D <= LastDate, CALCULATE ( SELECTEDMEASURE (), DATESINPERIOD ( 'Date'[Date], D, -28, DAY ) ) ),
+						SELECTEDMEASURE ()
+					)
+
+	column Comparison
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Name
+		sortByColumn: Ordinal
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: sum
+		sourceColumn: Ordinal
+

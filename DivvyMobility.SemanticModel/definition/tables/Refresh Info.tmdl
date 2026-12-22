@@ -1,0 +1,19 @@
+/// One row recording when the model was last refreshed (UTC), shown on the report.
+table 'Refresh Info'
+	isHidden
+
+	column 'Refreshed UTC'
+		dataType: dateTime
+		isHidden
+		formatString: General Date
+		summarizeBy: none
+		sourceColumn: Refreshed UTC
+
+	partition 'Refresh Info' = m
+		mode: import
+		queryGroup: Dimensions
+		source =
+				#table(type table [#"Refreshed UTC" = datetime], {{DateTimeZone.RemoveZone(DateTimeZone.UtcNow())}})
+
+	annotation PBI_ResultType = Table
+

@@ -1,0 +1,50 @@
+/// City area dimension. Role-playing: Trips relate to it by start area (active relationship);
+/// the end area is reached with TREATAS. Row-level security filters this table.
+/// Areas are latitude/longitude bands defined for this project, not official community areas.
+table Areas
+
+	column AreaKey
+		dataType: int64
+		isHidden
+		isKey
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: AreaKey
+
+	column Area
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Area
+		sortByColumn: 'Area Order'
+
+	column 'Area Order'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Area Order
+
+	column 'Area Rule'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Area Rule
+
+	partition Areas = m
+		mode: import
+		queryGroup: Dimensions
+		source =
+				#table(
+					type table [AreaKey = Int64.Type, Area = text, #"Area Order" = Int64.Type, #"Area Rule" = text],
+					{
+						{0, "Unknown location", 7, "No coordinates"},
+						{1, "Far North Side", 1, "Latitude 41.98 and above"},
+						{2, "North Side", 2, "Latitude 41.91 to 41.98"},
+						{3, "Central (Loop & Near North)", 3, "Latitude 41.86 to 41.91, longitude -87.66 and east"},
+						{4, "West Side", 4, "Latitude 41.83 to 41.91, west of longitude -87.66"},
+						{5, "South Side", 5, "Latitude 41.75 to 41.86 (east of -87.66 above 41.83)"},
+						{6, "Far South Side", 6, "Below latitude 41.75"}
+					}
+				)
+
+	annotation PBI_ResultType = Table
+

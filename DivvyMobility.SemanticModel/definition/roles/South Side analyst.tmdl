@@ -1,0 +1,5 @@
+/// Static row-level security: South Side and Far South Side trips only.
+role 'South Side analyst'
+	modelPermission: read
+
+	tablePermission Areas = Areas[AreaKey] IN { 5, 6 }

@@ -1,0 +1,125 @@
+/// Second fact table, one row per day (daily observation grain) from NOAA GHCN-Daily at Chicago O'Hare.
+/// It shares the Date dimension with Trips, which makes the model a galaxy (fact constellation).
+table 'Weather Daily'
+
+	column Date
+		dataType: dateTime
+		isHidden
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: Date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column 'Max Temp (°C)'
+		dataType: decimal
+		isHidden
+		formatString: 0.0
+		summarizeBy: average
+		sourceColumn: Max Temp (°C)
+
+	column 'Min Temp (°C)'
+		dataType: decimal
+		isHidden
+		formatString: 0.0
+		summarizeBy: average
+		sourceColumn: Min Temp (°C)
+
+	column 'Precipitation (mm)'
+		dataType: decimal
+		isHidden
+		formatString: 0.0
+		summarizeBy: sum
+		sourceColumn: Precipitation (mm)
+
+	column 'Snowfall (mm)'
+		dataType: decimal
+		isHidden
+		formatString: 0
+		summarizeBy: sum
+		sourceColumn: Snowfall (mm)
+
+	column 'Wind (m/s)'
+		dataType: decimal
+		isHidden
+		formatString: 0.0
+		summarizeBy: average
+		sourceColumn: Wind (m/s)
+
+	/// Dry, Wet (1 mm of precipitation or more) or Snow (1 mm of snowfall or more).
+	column 'Day Type'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Day Type
+
+	column 'Temperature Band'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Temperature Band
+		sortByColumn: 'Temperature Band Order'
+
+	column 'Temperature Band Order'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Temperature Band Order
+
+	partition 'Weather Daily' = m
+		mode: import
+		queryGroup: 'Fact tables'
+		source =
+				let
+					Source = Csv.Document(
+						Web.Contents(NoaaBaseUrl, [RelativePath = "csv/by_station/" & WeatherStationId & ".csv"]),
+						[Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]
+					),
+					Headers = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+					FirstDay = Date.ToText(ModelStartDate, [Format = "yyyyMMdd", Culture = "en-US"]),
+					// Keep five elements, and only values that passed NOAA's quality checks (empty Q_FLAG)
+					Kept = Table.SelectRows(
+						Headers,
+						each List.Contains({"TMAX", "TMIN", "PRCP", "SNOW", "AWND"}, [ELEMENT])
+							and ([Q_FLAG] = null or [Q_FLAG] = "")
+							and [DATE] >= FirstDay
+					),
+					Typed = Table.TransformColumns(
+						Table.SelectColumns(Kept, {"DATE", "ELEMENT", "DATA_VALUE"}),
+						{
+							{"DATE", each Date.FromText(_, [Format = "yyyyMMdd", Culture = "en-US"]), type date},
+							{"DATA_VALUE", each Number.FromText(_, "en-US"), type number}
+						}
+					),
+					Pivoted = Table.Pivot(Typed, {"TMAX", "TMIN", "PRCP", "SNOW", "AWND"}, "ELEMENT", "DATA_VALUE", List.Max),
+					// GHCN units: temperatures and precipitation in tenths, snowfall in mm, wind in tenths of m/s
+					Scaled = Table.TransformColumns(
+						Pivoted,
+						{
+							{"TMAX", each _ / 10, Currency.Type}, {"TMIN", each _ / 10, Currency.Type},
+							{"PRCP", each _ / 10, Currency.Type}, {"SNOW", each _, Currency.Type},
+							{"AWND", each _ / 10, Currency.Type}
+						}
+					),
+					Renamed = Table.RenameColumns(
+						Scaled,
+						{
+							{"DATE", "Date"}, {"TMAX", "Max Temp (°C)"}, {"TMIN", "Min Temp (°C)"},
+							{"PRCP", "Precipitation (mm)"}, {"SNOW", "Snowfall (mm)"}, {"AWND", "Wind (m/s)"}
+						}
+					),
+					DayType = Table.AddColumn(Renamed, "Day Type", each
+						if ([#"Snowfall (mm)"] ?? 0) >= 1 then "Snow"
+						else if ([#"Precipitation (mm)"] ?? 0) >= 1 then "Wet"
+						else "Dry", type text),
+					Band = Table.AddColumn(DayType, "Temperature Band", each
+						let t = [#"Max Temp (°C)"]
+						in if t = null then "Unknown" else if t < 0 then "Below 0 °C" else if t < 10 then "0 to 10 °C"
+						   else if t < 20 then "10 to 20 °C" else if t < 30 then "20 to 30 °C" else "30 °C and above", type text),
+					BandOrder = Table.AddColumn(Band, "Temperature Band Order", each
+						let t = [#"Max Temp (°C)"]
+						in if t = null then 9 else if t < 0 then 1 else if t < 10 then 2 else if t < 20 then 3 else if t < 30 then 4 else 5, Int64.Type)
+				in
+					BandOrder
+
+	annotation PBI_ResultType = Table
+

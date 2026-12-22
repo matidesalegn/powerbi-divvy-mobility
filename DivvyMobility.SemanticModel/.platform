@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "Chicago Bike Share"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "3c6e2b1a-7d4f-4f0a-8e2b-9a1d5c7e4b60"
+  }
+}

@@ -1,0 +1,5 @@
+/// Static row-level security: Central (Loop & Near North) trips only.
+role 'Central analyst'
+	modelPermission: read
+
+	tablePermission Areas = Areas[AreaKey] = 3

@@ -1,0 +1,186 @@
+/// Calendar dimension, one row per day. Marked as the model's date table. US federal holidays are
+/// merged in Power Query (a merge, because a holiday is an attribute of a day, not a separate fact).
+table Date
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: Short Date
+		summarizeBy: none
+		sourceColumn: Date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column Year
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Year
+
+	column Quarter
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Quarter
+
+	column 'Year Quarter'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Year Quarter
+		sortByColumn: 'Year Quarter Number'
+
+	column 'Year Quarter Number'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Year Quarter Number
+
+	column 'Month Number'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Month Number
+
+	column Month
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Month
+		sortByColumn: 'Month Number'
+
+	column 'Year Month'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Year Month
+		sortByColumn: 'Year Month Number'
+
+	column 'Year Month Number'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Year Month Number
+
+	column 'Month Start'
+		dataType: dateTime
+		formatString: mmm yyyy
+		summarizeBy: none
+		sourceColumn: Month Start
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column 'ISO Week'
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: ISO Week
+
+	column 'Day of Week Number'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Day of Week Number
+
+	column 'Day of Week'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Day of Week
+		sortByColumn: 'Day of Week Number'
+
+	column 'Is Weekend'
+		dataType: boolean
+		summarizeBy: none
+		sourceColumn: Is Weekend
+
+	column Holiday
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Holiday
+
+	column 'Day Type'
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Day Type
+		sortByColumn: 'Day Type Order'
+
+	column 'Day Type Order'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Day Type Order
+
+	column Season
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Season
+		sortByColumn: 'Season Order'
+
+	column 'Season Order'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Season Order
+
+	hierarchy Calendar
+
+		level Year
+			column: Year
+
+		level Quarter
+			column: 'Year Quarter'
+
+		level Month
+			column: 'Year Month'
+
+		level Date
+			column: Date
+
+	partition Date = m
+		mode: import
+		queryGroup: Dimensions
+		source =
+				let
+					StartDate = ModelStartDate,
+					EndDate = Date.EndOfYear(Date.From(DateTimeZone.UtcNow())),
+					Days = List.Dates(StartDate, Duration.Days(EndDate - StartDate) + 1, #duration(1, 0, 0, 0)),
+					Base = Table.FromList(Days, Splitter.SplitByNothing(), type table [Date = date]),
+					Holidays = Table.Combine(List.Transform({Date.Year(StartDate)..Date.Year(EndDate)}, fnUsHolidays)),
+					Merged = Table.NestedJoin(Base, {"Date"}, Holidays, {"Date"}, "H", JoinKind.LeftOuter),
+					WithHoliday = Table.ExpandTableColumn(Merged, "H", {"Holiday"}),
+					Add = (t as table, name as text, f as function, ty as type) => Table.AddColumn(t, name, f, ty),
+					T1 = Add(WithHoliday, "Year", each Date.Year([Date]), Int64.Type),
+					T2 = Add(T1, "Quarter", each "Q" & Text.From(Date.QuarterOfYear([Date])), type text),
+					T3 = Add(T2, "Year Quarter", each Text.From([Year]) & " Q" & Text.From(Date.QuarterOfYear([Date])), type text),
+					T4 = Add(T3, "Year Quarter Number", each [Year] * 10 + Date.QuarterOfYear([Date]), Int64.Type),
+					T5 = Add(T4, "Month Number", each Date.Month([Date]), Int64.Type),
+					T6 = Add(T5, "Month", each Date.ToText([Date], [Format = "MMM", Culture = "en-US"]), type text),
+					T7 = Add(T6, "Year Month", each Date.ToText([Date], [Format = "MMM yyyy", Culture = "en-US"]), type text),
+					T8 = Add(T7, "Year Month Number", each [Year] * 100 + [Month Number], Int64.Type),
+					T9 = Add(T8, "Month Start", each Date.StartOfMonth([Date]), type date),
+					T10 = Add(T9, "ISO Week", each
+						let
+							Thursday = Date.AddDays([Date], 3 - Date.DayOfWeek([Date], Day.Monday)),
+							YearStart = #date(Date.Year(Thursday), 1, 1)
+						in
+							Number.IntegerDivide(Duration.Days(Thursday - YearStart), 7) + 1, Int64.Type),
+					T11 = Add(T10, "Day of Week Number", each Date.DayOfWeek([Date], Day.Monday) + 1, Int64.Type),
+					T12 = Add(T11, "Day of Week", each Date.ToText([Date], [Format = "ddd", Culture = "en-US"]), type text),
+					T13 = Add(T12, "Is Weekend", each [Day of Week Number] >= 6, type logical),
+					T14 = Add(T13, "Day Type", each if [Holiday] <> null then "Holiday" else if [Is Weekend] then "Weekend" else "Weekday", type text),
+					T15 = Add(T14, "Day Type Order", each if [Day Type] = "Weekday" then 1 else if [Day Type] = "Weekend" then 2 else 3, Int64.Type),
+					T16 = Add(T15, "Season", each
+						let m = [Month Number]
+						in if m = 12 or m <= 2 then "Winter" else if m <= 5 then "Spring" else if m <= 8 then "Summer" else "Autumn", type text),
+					T17 = Add(T16, "Season Order", each
+						let m = [Month Number]
+						in if m = 12 or m <= 2 then 4 else if m <= 5 then 1 else if m <= 8 then 2 else 3, Int64.Type),
+					Result = Table.TransformColumnTypes(T17, {{"Holiday", type text}})
+				in
+					Result
+
+	annotation PBI_ResultType = Table
+

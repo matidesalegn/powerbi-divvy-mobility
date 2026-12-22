@@ -1,0 +1,37 @@
+/// Security bridge for dynamic row-level security: which signed-in user may see which areas.
+/// A user can have many areas and an area many users (many-to-many), so it is not related to
+/// Areas; the role reads it with a DAX filter instead. Sample users are fictitious.
+table 'Area Access'
+	isHidden
+
+	column UserPrincipalName
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: UserPrincipalName
+
+	column AreaKey
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: AreaKey
+
+	partition 'Area Access' = m
+		mode: import
+		queryGroup: Security
+		source =
+				#table(
+					type table [UserPrincipalName = text, AreaKey = Int64.Type],
+					{
+						{"south.manager@contoso.example", 5},
+						{"south.manager@contoso.example", 6},
+						{"central.manager@contoso.example", 3},
+						{"north.manager@contoso.example", 1},
+						{"north.manager@contoso.example", 2},
+						{"west.manager@contoso.example", 4}
+					}
+				)
+
+	annotation PBI_ResultType = Table
+

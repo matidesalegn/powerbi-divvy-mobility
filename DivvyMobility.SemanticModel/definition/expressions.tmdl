@@ -1,0 +1,153 @@
+/// Start of the incremental refresh window. Power BI replaces it per partition in the service.
+/// The Desktop value keeps the local file small (one month of trips).
+expression RangeStart = #datetime(2026, 11, 1, 0, 0, 0) meta [IsParameterQuery=true, Type="DateTime", IsParameterQueryRequired=true]
+	queryGroup: Parameters
+
+/// End of the incremental refresh window (exclusive).
+expression RangeEnd = #datetime(2026, 12, 1, 0, 0, 0) meta [IsParameterQuery=true, Type="DateTime", IsParameterQueryRequired=true]
+	queryGroup: Parameters
+
+/// Public S3 bucket that holds Divvy's monthly trip files (no sign-in needed).
+expression DivvyBaseUrl = "https://divvy-tripdata.s3.amazonaws.com" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	queryGroup: Parameters
+
+/// NOAA GHCN-Daily open data on AWS (one CSV per weather station).
+expression NoaaBaseUrl = "https://noaa-ghcn-pds.s3.amazonaws.com" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	queryGroup: Parameters
+
+/// Chicago O'Hare International Airport, the reference weather station for Chicago.
+expression WeatherStationId = "USW00094846" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	queryGroup: Parameters
+
+/// First day kept in the model: 1 January of the year in which the 24-month window starts.
+expression ModelStartDate =
+		let
+			Today = Date.From(DateTimeZone.UtcNow()),
+			WindowStart = Date.AddMonths(Date.StartOfMonth(Today), -23)
+		in
+			Date.StartOfYear(WindowStart)
+	queryGroup: Parameters
+
+/// Column names of a Divvy trip file, in file order.
+expression DivvyRawColumns = {"ride_id", "rideable_type", "started_at", "ended_at", "start_station_name", "start_station_id", "end_station_name", "end_station_id", "start_lat", "start_lng", "end_lat", "end_lng", "member_casual"}
+	queryGroup: Parameters
+
+/// Returns the first CSV file inside a zip archive, decompressed.
+/// Reads the central directory, because some Divvy archives use data descriptors
+/// (sizes are zero in the local headers) and one archive holds a misnamed file.
+expression fnUnzipFirstCsv =
+		(zip as binary) as binary =>
+		let
+			Bytes = Binary.Buffer(zip),
+			Size = Binary.Length(Bytes),
+			U16 = (b as binary, offset as number) as number =>
+				BinaryFormat.ByteOrder(BinaryFormat.UnsignedInteger16, ByteOrder.LittleEndian)(Binary.Range(b, offset, 2)),
+			U32 = (b as binary, offset as number) as number =>
+				BinaryFormat.ByteOrder(BinaryFormat.UnsignedInteger32, ByteOrder.LittleEndian)(Binary.Range(b, offset, 4)),
+			// End of central directory record: the last 22 bytes of an archive without a comment
+			Eocd = Size - 22,
+			CheckedEocd = if U32(Bytes, Eocd) = 101010256 then Eocd else error "Zip archive has a comment or is not a zip file",
+			EntryCount = U16(Bytes, CheckedEocd + 10),
+			CdSize = U32(Bytes, CheckedEocd + 12),
+			CdOffset = U32(Bytes, CheckedEocd + 16),
+			Cd = Binary.Range(Bytes, CdOffset, CdSize),
+			Entries = List.Generate(
+				() => [Pos = 0, I = 0],
+				each [I] < EntryCount,
+				each [Pos = [Pos] + 46 + U16(Cd, [Pos] + 28) + U16(Cd, [Pos] + 30) + U16(Cd, [Pos] + 32), I = [I] + 1],
+				each [
+					Method = U16(Cd, [Pos] + 10),
+					CompressedSize = U32(Cd, [Pos] + 20),
+					LocalOffset = U32(Cd, [Pos] + 42),
+					Name = Text.FromBinary(Binary.Range(Cd, [Pos] + 46, U16(Cd, [Pos] + 28)), TextEncoding.Utf8)
+				]
+			),
+			CsvEntry = List.First(
+				List.Select(Entries, each Text.EndsWith(Text.Lower([Name]), ".csv") and not Text.Contains([Name], "__MACOSX"))
+			),
+			DataStart = CsvEntry[LocalOffset] + 30 + U16(Bytes, CsvEntry[LocalOffset] + 26) + U16(Bytes, CsvEntry[LocalOffset] + 28),
+			Data = Binary.Range(Bytes, DataStart, CsvEntry[CompressedSize]),
+			Result = if CsvEntry[Method] = 8 then Binary.Decompress(Data, Compression.Deflate) else Data
+		in
+			Result
+	queryGroup: Functions
+
+/// Downloads one month of Divvy trips and returns the raw text columns.
+/// A month that is not published yet returns an empty table, so future partitions stay empty.
+expression fnReadDivvyMonth =
+		(monthStart as date) as table =>
+		let
+			FileName = Date.ToText(monthStart, [Format = "yyyyMM", Culture = "en-US"]) & "-divvy-tripdata.zip",
+			Response = Web.Contents(DivvyBaseUrl, [RelativePath = FileName, ManualStatusHandling = {403, 404}]),
+			Status = Value.Metadata(Response)[Response.Status],
+			Parsed = Table.PromoteHeaders(
+				Csv.Document(fnUnzipFirstCsv(Response), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				[PromoteAllScalars = true]
+			),
+			Result =
+				if Status = 200
+				then Table.SelectColumns(Parsed, DivvyRawColumns, MissingField.UseNull)
+				else #table(DivvyRawColumns, {})
+		in
+			Result
+	queryGroup: Functions
+
+/// Approximate city area from a rounded coordinate. Keep in step with the DAX function Geo.AreaKey
+/// and tools/reference_pipeline.py. Bands are an approximation, not official community areas.
+expression fnAreaKey =
+		(lat as nullable number, lng as nullable number) as number =>
+			if lat = null or lng = null then 0
+			else if lat >= 41.98 then 1
+			else if lat >= 41.91 then 2
+			else if lat >= 41.86 and lng >= -87.66 then 3
+			else if lat >= 41.83 and lng < -87.66 then 4
+			else if lat >= 41.75 then 5
+			else 6
+	queryGroup: Functions
+
+/// Great-circle distance in km between two points (haversine, earth radius 6,371 km).
+expression fnHaversineKm =
+		(lat1 as number, lng1 as number, lat2 as number, lng2 as number) as number =>
+		let
+			R = Number.PI / 180,
+			DLat = (lat2 - lat1) * R,
+			DLng = (lng2 - lng1) * R,
+			A = Number.Power(Number.Sin(DLat / 2), 2)
+				+ Number.Cos(lat1 * R) * Number.Cos(lat2 * R) * Number.Power(Number.Sin(DLng / 2), 2)
+		in
+			2 * 6371 * Number.Asin(Number.Sqrt(A))
+	queryGroup: Functions
+
+/// US federal holidays for one year, on their calendar date (observed-day shifts are not applied).
+expression fnUsHolidays =
+		(year as number) as table =>
+		let
+			// n-th weekday of a month; weekday 0 = Monday
+			Nth = (month as number, weekday as number, n as number) as date =>
+				let
+					First = #date(year, month, 1),
+					Offset = Number.Mod(weekday - Date.DayOfWeek(First, Day.Monday) + 7, 7)
+				in
+					Date.AddDays(First, Offset + (n - 1) * 7),
+			LastMondayOfMay =
+				let
+					Last = #date(year, 5, 31)
+				in
+					Date.AddDays(Last, -Date.DayOfWeek(Last, Day.Monday)),
+			Rows = {
+				{#date(year, 1, 1), "New Year's Day"},
+				{Nth(1, 0, 3), "Martin Luther King Jr. Day"},
+				{Nth(2, 0, 3), "Presidents' Day"},
+				{LastMondayOfMay, "Memorial Day"},
+				{#date(year, 6, 19), "Juneteenth"},
+				{#date(year, 7, 4), "Independence Day"},
+				{Nth(9, 0, 1), "Labor Day"},
+				{Nth(10, 0, 2), "Columbus Day"},
+				{#date(year, 11, 11), "Veterans Day"},
+				{Nth(11, 3, 4), "Thanksgiving Day"},
+				{#date(year, 12, 25), "Christmas Day"}
+			}
+		in
+			#table(type table [Date = date, Holiday = text], Rows)
+	queryGroup: Functions
+

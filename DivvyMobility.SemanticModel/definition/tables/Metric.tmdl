@@ -1,0 +1,43 @@
+/// Field parameter: lets the report reader choose which measure a chart shows.
+table Metric
+
+	column Metric
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [Value1]
+		sortByColumn: 'Metric Order'
+
+		relatedColumnDetails
+			groupByColumn: 'Metric Fields'
+
+	column 'Metric Fields'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: [Value2]
+		sortByColumn: 'Metric Order'
+
+		extendedProperty ParameterMetadata =
+				{
+				  "version": 3,
+				  "kind": 2
+				}
+
+	column 'Metric Order'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: sum
+		sourceColumn: [Value3]
+
+	partition Metric = calculated
+		mode: import
+		source =
+				{
+					( "Trips", NAMEOF ( [Trips] ), 0 ),
+					( "Ride hours", NAMEOF ( [Ride Hours] ), 1 ),
+					( "Median trip (min)", NAMEOF ( [Median Duration (min)] ), 2 ),
+					( "Member share", NAMEOF ( [Member Share %] ), 3 ),
+					( "E-bike share", NAMEOF ( [E-bike Share %] ), 4 )
+				}
+

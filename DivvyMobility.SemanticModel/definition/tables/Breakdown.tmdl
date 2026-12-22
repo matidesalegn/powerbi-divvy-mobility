@@ -1,0 +1,44 @@
+/// Field parameter: lets the report reader choose the category a chart is split by.
+table Breakdown
+
+	column Breakdown
+		dataType: string
+		summarizeBy: none
+		sourceColumn: [Value1]
+		sortByColumn: 'Breakdown Order'
+
+		relatedColumnDetails
+			groupByColumn: 'Breakdown Fields'
+
+	column 'Breakdown Fields'
+		dataType: string
+		isHidden
+		summarizeBy: none
+		sourceColumn: [Value2]
+		sortByColumn: 'Breakdown Order'
+
+		extendedProperty ParameterMetadata =
+				{
+				  "version": 3,
+				  "kind": 2
+				}
+
+	column 'Breakdown Order'
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: sum
+		sourceColumn: [Value3]
+
+	partition Breakdown = calculated
+		mode: import
+		source =
+				{
+					( "Rider type", NAMEOF ( 'Trip Profile'[Rider Type] ), 0 ),
+					( "Bike type", NAMEOF ( 'Trip Profile'[Bike Type] ), 1 ),
+					( "Docking pattern", NAMEOF ( 'Trip Profile'[Docking Pattern] ), 2 ),
+					( "Area", NAMEOF ( Areas[Area] ), 3 ),
+					( "Daypart", NAMEOF ( 'Time'[Daypart] ), 4 ),
+					( "Day type", NAMEOF ( 'Date'[Day Type] ), 5 )
+				}
+
