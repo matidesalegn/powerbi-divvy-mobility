@@ -8,7 +8,7 @@ BI REST APIs. DAX tests with answers computed independently in DuckDB pass again
 
 ![Walkthrough](docs/images/walkthrough.gif)
 
-[Watch the 1080p walkthrough (MP4)](docs/video/walkthrough.mp4). It is a captioned slideshow made
+[Watch the 1080p walkthrough (MP4)](docs/video/walkthrough.mp4) or [on YouTube](https://youtu.be/irU-cLEXQ5Q). It is a captioned slideshow made
 from screenshots of the published report, not a screen recording.
 
 **In plain words:** Chicago's bike share publishes every trip each month. This project loads two
