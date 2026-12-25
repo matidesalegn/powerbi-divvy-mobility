@@ -211,8 +211,15 @@ table _Measures
 		displayFolder: 4 Stations
 
 	/// Trips that ended at the station in context: switches to the inactive relationship
-	/// on Trips[EndStationId] for this one calculation (a role-playing dimension).
-	measure Arrivals = CALCULATE ( [Trips], USERELATIONSHIP ( Trips[EndStationId], Stations[StationId] ) )
+	/// on Trips[EndStationId] for this one calculation (a role-playing dimension). An area filter moves
+	/// from the start of the trip to its end, or a station would only count arrivals from its own area.
+	measure Arrivals =
+			CALCULATE (
+				[Trips],
+				USERELATIONSHIP ( Trips[EndStationId], Stations[StationId] ),
+				TREATAS ( VALUES ( Areas[AreaKey] ), Trips[EndAreaKey] ),
+				REMOVEFILTERS ( Areas )
+			)
 		formatString: #,0
 		displayFolder: 4 Stations
 

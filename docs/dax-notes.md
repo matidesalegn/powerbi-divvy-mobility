@@ -77,12 +77,23 @@ Actual and Prior Year, so one measure draws both series.
 ## Role-playing station: arrivals and net flow
 
 ```dax
-Arrivals = CALCULATE ( [Trips], USERELATIONSHIP ( Trips[EndStationId], Stations[StationId] ) )
+Arrivals =
+CALCULATE (
+    [Trips],
+    USERELATIONSHIP ( Trips[EndStationId], Stations[StationId] ),
+    TREATAS ( VALUES ( Areas[AreaKey] ), Trips[EndAreaKey] ),
+    REMOVEFILTERS ( Areas )
+)
 Net Flow = [Arrivals] - [Departures]
 ```
 
 `USERELATIONSHIP` turns on the inactive end-station relationship for this calculation only (and
-turns off the active start-station one between the same tables). In 2026 the busiest station,
+turns off the active start-station one between the same tables). The last two lines matter when an
+area is selected: the slicer filters where trips *start*, so without them a station would count
+only the arrivals that also started in its own area, and most stations would seem to lose bikes.
+
+Security filters cannot be removed that way. An area manager sees only trips that started in the
+allowed areas, so for those roles arrivals and net flow are too low and should not be used. In 2026 the busiest station,
 Navy Pier (CHI01747), had 65,081 departures and 64,779 arrivals, a net
 flow of -302: it slowly loses bikes.
 

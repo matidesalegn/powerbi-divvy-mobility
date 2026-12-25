@@ -11,18 +11,18 @@ BI REST APIs. DAX tests with answers computed independently in DuckDB pass again
 [Watch the 1080p walkthrough (MP4)](docs/video/walkthrough.mp4) or [on YouTube](https://youtu.be/irU-cLEXQ5Q). It is a captioned slideshow made
 from screenshots of the published report, not a screen recording.
 
-**In plain words:** Chicago's bike share publishes every trip each month. This project loads two
-years of them (Jan 2025 to Nov 2026) straight from the public files into Power BI, add the daily
-weather, and answer questions a city transport team would ask: how many trips, by whom, when, from
+**In plain words:** Chicago's bike share publishes every trip each month. This project loads 23
+months of them (Jan 2025 to Nov 2026) straight from the public files into Power BI, adds the daily
+weather, and answers questions a city transport team would ask: how many trips, by whom, when, from
 which stations, where bikes pile up, and how much rain keeps people off bikes. It is organised the
 way a production model should be: a clean star (in fact a galaxy) schema, measures in one place,
 row-level security, incremental refresh, and automated checks.
 
 - 11,485,017 clean trips from 11,798,777 raw rows; 313,760 dropped by Divvy's own cleaning rules
 - 14 tables, 57 measures, 7 DAX user-defined functions, a calculation group, 2 field parameters, 3 security roles
-- 2026 (Jan to Nov) against the same months of 2025: **+15.6% trips**; a wet day has **28.5% fewer** trips than a dry one (2025); daily high temperature and daily trips correlate at **0.87**
+- 2026 (Jan to Nov) against the same months of 2025: **+15.6% trips**; days with rain or snow had **28.5% fewer** trips than dry ones (2025; snow falls in the quiet winter months, so part of that gap is the season); daily high temperature and daily trips correlate at **0.87**
 - Published to Power BI Service with a daily scheduled refresh: the first refresh took 6 min 16 s, later ones about 46 s
-- Live in the service: all 57 measures evaluate without error and 26 of 26 DAX tests pass against answers from an independent DuckDB pipeline
+- Live in the service: all 57 measures evaluate without error and 26 of 26 DAX tests pass against answers from an independent DuckDB pipeline. That run was on the published model from before the latest change to `Arrivals` (area slicer) and its new DAX test
 - Static model checks (run locally): 79 DAX expressions parse, every table, column and measure reference resolves, best-practice rules pass with 0 errors and 0 warnings
 - 49 report files validate against Microsoft's published PBIR schemas; 71 field bindings resolve to the model
 
@@ -136,7 +136,7 @@ are in [docs/images](docs/images):
 | Best-practice rules modelled on Tabular Editor's BPA (fully qualified columns, unqualified measures, hidden keys, no bidirectional filters, auto date/time off, marked date table, descriptions, formats and folders on measures, no floating point, `DIVIDE` instead of `/`) | `tools/check_model.py` | 0 errors, 0 warnings |
 | Power Query structure (brackets, quotes, `let`/`in` pairs, known functions) | `tools/check_model.py` | 21 expressions pass |
 | Report JSON against Microsoft's schemas; field bindings; registered images | `tools/validate_report.py` | 49 files, 71 bindings, 0 errors |
-| Zip reader mirrored in Python | `pytest tests` | 24 passed |
+| Zip reader mirrored in Python, and two checks that the pages match the model | `pytest tests` | 26 passed |
 | Every measure and calculated table evaluated in the live model | `tools/check_live.py` | 0 broken |
 | DAX results against an independent DuckDB pipeline | `tools/run_dax_tests.py --skip-rls` | 26 passed in Power BI Service |
 
@@ -154,6 +154,7 @@ the unit tests; it has not run on GitHub yet.
 ## Run it
 
 ```bash
+python3 -m venv .venv && . .venv/bin/activate   # Ubuntu: sudo apt install python3-venv
 pip install -r requirements.txt
 make check            # model and report checks (clones Microsoft's JSON schemas once)
 make data             # downloads the public files (about 450 MB) into data/
@@ -161,7 +162,7 @@ make test             # the zip reader against every downloaded archive
 make expected         # reference pipeline in DuckDB, then tests/dax_tests.json
 make build-report     # regenerate the report from tools/build_report.py
 
-az login --use-device-code
+az login --allow-no-subscriptions   # the tenant used here blocked the device code sign-in
 make publish          # Fabric REST API: model + report, credentials, daily refresh, first refresh
 make dax-tests DATASET=<semantic model id>
 python3 tools/check_live.py --dataset <semantic model id> --measures
