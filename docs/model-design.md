@@ -70,7 +70,7 @@ because copying the day's weather onto 30,000 trips a day repeats it and invites
 
 ## Model layer and visual layer
 
-All logic lives in the model: 55 measures in one `_Measures` table, organised in display folders
+All logic lives in the model: 57 measures in one `_Measures` table, organised in display folders
 (volume, duration, time intelligence, stations, weather, labels, SVG visuals). The report holds no
 calculations of its own, only bindings and formatting, so every visual on every page agrees, and
 the same numbers are available to anyone who connects to the model from Excel or another report.
@@ -107,8 +107,8 @@ A trip has two stations. Trips relate to Stations twice:
 - `Trips[StartStationId] → Stations[StationId]`: **active**, so slicing by a station counts
   departures by default.
 - `Trips[EndStationId] → Stations[StationId]`: **inactive** (only one path between two tables can be
-  active). The `Arrivals` measure switches it on for one calculation:
-  `CALCULATE ( [Trips], USERELATIONSHIP ( Trips[EndStationId], Stations[StationId] ) )`.
+  active). The `Arrivals` measure switches it on for one calculation, with
+  `USERELATIONSHIP ( Trips[EndStationId], Stations[StationId] )`.
 
 `Net Flow` (arrivals minus departures) then shows which stations fill up and which run empty, the
 question a rebalancing team asks every morning.

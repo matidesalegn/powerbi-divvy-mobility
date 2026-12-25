@@ -5,8 +5,9 @@ update the semantic model and the report from their source folders, then the Pow
 to set anonymous credentials on the public web sources, start the first refresh (which builds the
 incremental refresh partitions) and set a daily refresh schedule.
 
-Sign in first with the Azure CLI (device code works on a headless machine):
-    az login --use-device-code --allow-no-subscriptions
+Sign in first with the Azure CLI. Use the browser: with Microsoft's security defaults on, the
+tenant this was built in blocked --use-device-code. On a machine without a browser, BROWSER='echo %s' prints the link.
+    az login --allow-no-subscriptions
     python tools/publish.py --workspace "Divvy Portfolio"
 
 Options: --dry-run lists the definition parts and stops; --no-refresh skips the refresh.

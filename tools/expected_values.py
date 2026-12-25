@@ -112,6 +112,14 @@ def build(con) -> list[dict]:
             "EVALUATE CALCULATETABLE ( ROW ( \"Departures\", [Departures], \"Arrivals\", [Arrivals], \"Net\", [Net Flow] ), "
             f"'Date'[Year] = 2026, Stations[StationId] = \"{sid}\" )",
             [[dep, arr, net]], kind="table", note="Arrivals use the inactive end-station relationship (USERELATIONSHIP).")
+    # 8b. The same arrivals with the station's own area picked in the slicer: the area must filter where trips end
+    sid = rows[0][0]
+    key, arrived = con.execute(
+        "SELECT end_area_key, count(*) FROM trips WHERE year(start_date) = 2026 AND end_station_id = ? GROUP BY 1 ORDER BY 2 DESC LIMIT 1", [sid]
+    ).fetchone()
+    add(f"arrivals_{sid}_with_its_area_selected_2026",
+        f"EVALUATE ROW ( \"v\", CALCULATE ( [Arrivals], 'Date'[Year] = 2026, Stations[StationId] = \"{sid}\", Areas[Area] = \"{AREA_NAMES[key]}\" ) )",
+        arrived, note="Trips from every area count as arrivals, not only the ones that also started in the selected area.")
     # 9. Factless fact: active stations in July 2026
     add("active_stations_jul_2026",
         "EVALUATE ROW ( \"v\", CALCULATE ( [Active Stations], 'Date'[Year Month Number] = 202607 ) )",
